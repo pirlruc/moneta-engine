@@ -16,7 +16,8 @@
 | P0 T1–T3 | Done. `main` is the default branch. Bootstrap is `22184a8`. |
 | P0 T4 | moneta-web not started |
 | P1 T1 | Merged to `main` in pull request #2 (`69401e6`). |
-| P1 schema | On `feature-schema`. Alembic creates the 36 ledger tables, the deferred allocation-sum check, and the seed taxonomy. Local CI was green before the contracts merge. No HTTP server yet. |
+| P1 schema | Merged to `main` in pull request #3 (`73b2a1c`). |
+| P1 T3 auth | On `feature-auth`. Argon2id, server sessions, CSRF, login lockout, and startup refusals. Local CI was green. |
 
 ## Commands
 
@@ -49,13 +50,22 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. Auth, after stating the session, CSRF, and password-hashing constraints in the same session. Then CRUD and the OpenAPI export.
+1. CRUD for members, scopes, accounts, and the taxonomy, then the OpenAPI export.
 2. Create `pirlruc/moneta-web` only after this engine's OpenAPI export exists, unless the web skeleton (P0 T4) is wanted first.
 
 ## Recent history
 
 - `chore(scaffold): bootstrap the moneta-engine workspace` — pins, four members, data-file guard, CI caller. On `feature-bootstrap`.
 - Pull request #2 merged the contracts onto `main` (`69401e6`).
-- `feature-schema` carries the ledger tables and is the next pull request into `main`.
+- Pull request #3 merged the ledger schema onto `main` (`73b2a1c`).
+- `feature-auth` adds sign-in. Sessions store HMAC-SHA256 digests. Login is the only mutation without a CSRF header. Lockout is in-process.
+
+## Auth notes
+
+- Cookies are `__Host-moneta_session` (HttpOnly) and `__Host-moneta_csrf` (readable). Mutating routes other than login require `X-CSRF-Token`.
+- Startup refuses a secret under 32 bytes, an empty household unless `MONETA_BOOTSTRAP=true`, or a non-loopback bind unless `MONETA_TRUSTED_PROXY=true`.
+- Five bad passwords lock the account for one minute, doubling up to 60. Five login attempts per minute per IP. A restart clears both counters.
+- Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
+- Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
 *Last updated: 2026-12-06*
