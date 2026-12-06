@@ -13,10 +13,10 @@
 
 | Phase | State |
 | --- | --- |
-| P0 T1–T3 | Done. `main` is `22184a8` and is the default branch. |
+| P0 T1–T3 | Done. `main` is the default branch. Bootstrap is `22184a8`. |
 | P0 T4 | moneta-web not started |
-| P1 T1 | Contracts are on `feature-contracts` (`eec4aa7`). Pull request #2 targets `main` and is blocked on CI image access. |
-| P1 schema | On `feature-schema`, based on `feature-contracts`. Alembic creates the 36 ledger tables, the deferred allocation-sum check, and the seed taxonomy. Local CI green. No HTTP server yet. |
+| P1 T1 | Merged to `main` in pull request #2 (`69401e6`). |
+| P1 schema | On `feature-schema`. Alembic creates the 36 ledger tables, the deferred allocation-sum check, and the seed taxonomy. Local CI was green before the contracts merge. No HTTP server yet. |
 
 ## Commands
 
@@ -42,7 +42,7 @@ uv run alembic upgrade head && uv run alembic check
 
 - `scripts/check-submodule-pins.sh` reads `HEAD:path`. Stage the gitlinks before the first commit, or the index fallback applies only when `HEAD` does not exist.
 - Personal data files are rejected even when gitignored if they get force-added. The check reads `git ls-files`.
-- The pydevops workflow is public, but `ghcr.io/pirlruc/ci-lint` and `ghcr.io/pirlruc/ci-python` are private. `GITHUB_TOKEN` in this repo cannot pull them, so GitHub CI fails at the image pull. Local CI does not use those images. Do not merge a red pull request. Access needs a package grant for this repo, or a `container_token` secret.
+- `ghcr.io/pirlruc/ci-lint` and `ghcr.io/pirlruc/ci-python` are private. This repository can pull them after the package grant. `.syft.yaml` excludes the `.devops` checkout from the app SBOM so the toolchain's `filelock` findings are not scored as this application's.
 - Radon maintainability is per file and the floor is 40. Keep the rule walker split across `rules.py`, `rule_text.py`, and `rule_numbers.py`. Keep ledger models split across `accounts`, `statement`, `transactions`, `import_rows`, `allocations`, `rule_tables`, `runs`, and `reporting`.
 - The allocation-sum trigger is deferred, so it fires at commit. A host pytest uses `localhost:54329`; the CI container uses `host.docker.internal:54329`.
 - Ruff `D107` is ignored. Google style and pydoclint document `__init__` on the class.
@@ -55,6 +55,7 @@ uv run alembic upgrade head && uv run alembic check
 ## Recent history
 
 - `chore(scaffold): bootstrap the moneta-engine workspace` — pins, four members, data-file guard, CI caller. On `feature-bootstrap`.
-- `main` is the default branch at the bootstrap commit. `feature-contracts` is pull request #2 and is not merged. `feature-schema` is not in a pull request yet, so its diff stays the schema commit after contracts lands.
+- Pull request #2 merged the contracts onto `main` (`69401e6`).
+- `feature-schema` carries the ledger tables and is the next pull request into `main`.
 
 *Last updated: 2026-12-06*
