@@ -50,7 +50,7 @@ uv run alembic upgrade head && uv run alembic check
 - The allocation-sum trigger is deferred, so it fires at commit. A host pytest uses `localhost:54329`; the CI container uses `host.docker.internal:54329`.
 - Ruff `D107` is ignored. Google style and pydoclint document `__init__` on the class.
 - CI branch coverage includes migrations and tests. Local pytest does not. Pylint cannot import `auth_support` unless `[tool.pylint.main] init-hook` appends `api/tests`.
-- `scripts/export-openapi.py` writes `openapi.json` from the registered routes without opening a database. The OpenAPI diff workflow compares that file. A new file has no base and the job records it as new.
+- `scripts/export-openapi.py` writes `openapi.json` from the registered routes without opening a database. The diff workflow runs `scripts/openapi-diff.sh` from this repository. A missing script fails the job once the document exists on the base ref.
 
 ## Suggested next work
 
