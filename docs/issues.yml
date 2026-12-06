@@ -66,3 +66,41 @@ milestones:
             guardrail_refs:
               - PY-RUN-003
               - PY-TEST-002
+      - id: ME-003
+        status: open
+        title: Authenticate a two-user household
+        overview:
+          problem: >-
+            The ledger is shared by two people, and a route that writes
+            money must know who confirmed it.
+          goal: >-
+            Server sessions, a CSRF header, and Argon2id passwords, with
+            no public registration.
+        decision: >-
+          In the context of a two-person household sharing one ledger,
+          facing a need to know who confirmed each line, we decided
+          server-side sessions with Argon2id passwords and a CSRF header,
+          to achieve a signed-in actor on every mutation, accepting an
+          in-process login lockout that a restart clears.
+        acceptance_criteria:
+          - Login, logout, the current user, locale, and password change are covered
+          - A missing secret, an empty household, or a non-loopback bind refuses to start
+          - An unknown user and a bad password share one response
+        guardrail_refs:
+          - APP-HTTP-001
+          - PY-SEC-005
+          - PY-SEC-006
+        tasks:
+          - id: ME-003-T1
+            status: done
+            title: Add sessions, CSRF, and startup refusals
+            instructions:
+              files:
+                - api/src/moneta/app.py
+                - api/src/moneta/auth
+            verification:
+              - bash scripts/check-ci-local.sh
+            guardrail_refs:
+              - APP-HTTP-001
+              - PY-SEC-005
+              - PY-SEC-006

@@ -15,6 +15,7 @@ members = ["contracts", "ingest", "classify", "api"]
 dev = [
   "bandit[toml]==1.9.4",
   "coverage[toml]>=7.13.5",
+  "httpx>=0.28",
   "hypothesis>=6.140",
   "interrogate>=1.7.0",
   "mypy>=1.20.2",
@@ -48,7 +49,7 @@ check_untyped_defs = true
 disallow_incomplete_defs = true
 disallow_untyped_defs = true
 explicit_package_bases = true
-mypy_path = ["contracts/src", "ingest/src", "classify/src", "api/src"]
+mypy_path = ["contracts/src", "ingest/src", "classify/src", "api/src", "api/tests"]
 namespace_packages = true
 no_implicit_optional = true
 plugins = ["pydantic.mypy"]
@@ -59,6 +60,7 @@ warn_return_any = true
 warn_unused_configs = true
 
 [tool.pytest.ini_options]
+pythonpath = ["api/tests"]
 addopts = [
   "--cov=moneta_contracts",
   "--cov=moneta_ingest",

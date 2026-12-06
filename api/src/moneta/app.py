@@ -1,1 +1,116 @@
 """FastAPI application."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session as DbSession
+from sqlalchemy.orm import sessionmaker
+from starlette.responses import JSONResponse, Response
+
+from moneta.auth.routes import Clock, Opener, add_auth_routes, signed_session
+from moneta.auth.service import utc_now
+from moneta.auth.startup import check_runtime
+from moneta.auth.throttle import LoginThrottle
+from moneta.errors import finish, problem
+from moneta.models import AppUser
+from moneta.settings import Settings
+
+_MIGRATIONS = Path(__file__).resolve().parents[3] / "api" / "migrations"
+
+
+def _at_head(db: DbSession) -> bool:
+    """Return whether the database revision is the migration head."""
+    context = MigrationContext.configure(db.connection())
+    script = ScriptDirectory(str(_MIGRATIONS))
+    return context.get_current_revision() == script.get_current_head()
+
+
+def _ready(open_db: Opener, settings: Settings, now: Clock) -> Callable[[Request], Response]:
+    """Build the readiness route. It requires a session.
+
+    Returns:
+        The readiness endpoint.
+    """
+
+    def ready(request: Request) -> Response:
+        """Report that the database is reachable and migrated.
+
+        Returns:
+            A ready response, or a problem response.
+        """
+        signed = signed_session(request, open_db, settings, now)
+        if isinstance(signed, JSONResponse):
+            return signed
+        try:
+            with open_db() as db:
+                db.execute(text("select 1"))
+                current = _at_head(db)
+        except SQLAlchemyError:
+            return problem(503, "database_unavailable", "The database is unavailable.")
+        if not current:
+            return problem(503, "migrations_pending", "Migrations are not at head.")
+        return finish(JSONResponse({"status": "ready"}))
+
+    return ready
+
+
+def create_app(
+    settings: Settings,
+    *,
+    throttle: LoginThrottle | None = None,
+    now: Clock | None = None,
+) -> FastAPI:
+    """Build the API. Startup refuses a missing secret or an empty household.
+
+    Returns:
+        The FastAPI application.
+    """
+    clock = utc_now if now is None else now
+    limiter = throttle if throttle is not None else LoginThrottle(clock)
+    holder: list[sessionmaker[DbSession]] = []
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        """Open the engine, refuse a bad configuration, then close the engine."""
+        check_runtime(settings, user_count=1)
+        engine = create_engine(settings.database_url, pool_pre_ping=True)
+        holder.append(sessionmaker(bind=engine, expire_on_commit=False))
+        try:
+            with holder[0]() as db:
+                user_count = len(db.scalars(select(AppUser.id)).all())
+            check_runtime(settings, user_count=user_count)
+            yield
+        finally:
+            engine.dispose()
+
+    def open_db() -> DbSession:
+        """Open a session. The lifespan has already built the factory.
+
+        Returns:
+            A database session.
+        """
+        return holder[0]()
+
+    app = FastAPI(lifespan=lifespan)
+    add_auth_routes(app, settings, open_db, limiter, clock)
+    app.get("/api/v1/ready")(_ready(open_db, settings, clock))
+
+    @app.exception_handler(RequestValidationError)
+    def invalid_body(_request: Request, _exc: RequestValidationError) -> JSONResponse:
+        """Hide validation details so a request body cannot echo a password.
+
+        Returns:
+            A problem response.
+        """
+        return problem(422, "invalid_body", "The body is invalid.")
+
+    return app
