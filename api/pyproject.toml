@@ -9,7 +9,14 @@ description = "HTTP API, ledger, and worker for the moneta engine."
 requires-python = ">=3.13"
 authors = [{name = "pirlruc"}]
 license = "MIT"
-dependencies = ["moneta-contracts", "moneta-ingest", "moneta-classify"]
+dependencies = [
+  "moneta-contracts",
+  "moneta-ingest",
+  "moneta-classify",
+  "sqlalchemy>=2.0.40",
+  "alembic>=1.16",
+  "psycopg[binary]>=3.2",
+]
 
 [tool.uv.sources]
 moneta-contracts = {workspace = true}

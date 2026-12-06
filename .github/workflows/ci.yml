@@ -36,3 +36,5 @@ jobs:
       devops_repository: pirlruc/pydevops
       devops_ref: 8b0d7d083c04057c9bc04d3f93db44561925fe59 # 3.11.3
       app_install_command: uv sync --frozen --all-packages --all-groups
+      test_compose_file: docker-compose.test.yml
+      test_compose_services: postgres

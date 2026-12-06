@@ -125,3 +125,4 @@ convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["D", "DOC", "S101"]
+"api/migrations/**" = ["E501", "D"]

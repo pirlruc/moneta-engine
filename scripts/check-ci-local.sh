@@ -6,6 +6,7 @@ ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 cd "${ROOT}"
 
 uv sync --frozen --all-packages --group dev
+docker compose -f docker-compose.test.yml up --wait --detach
 uv run ruff format --check contracts ingest classify api
 uv run ruff check contracts ingest classify api
 uv run mypy -p moneta_contracts -p moneta_ingest -p moneta_classify -p moneta
