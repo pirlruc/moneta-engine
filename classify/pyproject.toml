@@ -1,0 +1,21 @@
+[build-system]
+build-backend = "setuptools.build_meta"
+requires = ["setuptools>=82.0.1", "wheel>=0.47.0"]
+
+[project]
+name = "moneta-classify"
+version = "0.1.0"
+description = "Rules, history, and the classifier. Decisions in, no database."
+requires-python = ">=3.13"
+authors = [{name = "pirlruc"}]
+license = "MIT"
+dependencies = ["moneta-contracts"]
+
+[tool.uv.sources]
+moneta-contracts = {workspace = true}
+
+[tool.setuptools.package-data]
+moneta_classify = ["py.typed"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

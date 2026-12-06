@@ -1,0 +1,38 @@
+# pydevops python-quality. Pin is the peeled commit of annotated tag 3.11.3
+# (CI-018 / CI-034): uses: and devops_ref are the same SHA.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  python-quality:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      actions: write
+      packages: read
+      pull-requests: write
+    uses: pirlruc/pydevops/.github/workflows/python-quality.yml@8b0d7d083c04057c9bc04d3f93db44561925fe59 # 3.11.3
+    with:
+      strictness_level: High
+      docstring_format: Google
+      enable_dast: false
+      typecheck_strict: true
+      uv_workspace: true
+      installable_app: true
+      working_directory: .
+      python_version: "3.13"
+      devops_repository: pirlruc/pydevops
+      devops_ref: 8b0d7d083c04057c9bc04d3f93db44561925fe59 # 3.11.3
+      app_install_command: uv sync --frozen --all-packages --all-groups

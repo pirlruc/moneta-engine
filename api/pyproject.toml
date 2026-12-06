@@ -1,0 +1,23 @@
+[build-system]
+build-backend = "setuptools.build_meta"
+requires = ["setuptools>=82.0.1", "wheel>=0.47.0"]
+
+[project]
+name = "moneta"
+version = "0.1.0"
+description = "HTTP API, ledger, and worker for the moneta engine."
+requires-python = ">=3.13"
+authors = [{name = "pirlruc"}]
+license = "MIT"
+dependencies = ["moneta-contracts", "moneta-ingest", "moneta-classify"]
+
+[tool.uv.sources]
+moneta-contracts = {workspace = true}
+moneta-ingest = {workspace = true}
+moneta-classify = {workspace = true}
+
+[tool.setuptools.package-data]
+moneta = ["py.typed"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

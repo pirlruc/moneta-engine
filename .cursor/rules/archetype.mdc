@@ -1,0 +1,10 @@
+---
+description: This repository is an application. UI states and remote device runs are the contract.
+alwaysApply: true
+---
+
+# App archetype
+
+This file is seeded once and then owned by the repository. The scaffold does not overwrite it.
+
+A Compose screen has a state model and a test for each important state (CUI-ARCH-001, CUI-TEST-001). An iOS result comes from a macOS run (SWIFT-PAR-003).

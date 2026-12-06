@@ -1,0 +1,16 @@
+title = "moneta-engine"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "pt-iban"
+description = "Portuguese IBAN"
+regex = '''PT50(?:[ ]?\d){21}'''
+keywords = ["PT50"]
+
+[[rules]]
+id = "pt-nif"
+description = "Portuguese tax number after a NIF label"
+regex = '''NIF[:\s]+\d{9}'''
+keywords = ["NIF"]

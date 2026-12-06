@@ -1,0 +1,13 @@
+---
+description: One repository, role routing, no silenced checks, and pasted verify output
+alwaysApply: true
+---
+
+# Execution discipline
+
+1. Change one repository. A sibling checkout stays read-only unless the task names it.
+2. Delegate to the matching `.cursor/agents/` role. A high-blast-radius trigger (FFI or memory layout, a Lean spec, an infrastructure state migration, a public API or ABI, concurrency, auth) goes to `architect-critical`. Other design goes to `architect`, which hands off on the first trigger.
+3. C, C++, CMake, Rust, Lean, and JNI native code go to `systems-cv-engineer`. Screens, themes, SwiftUI views, CSS, and TSX go to `ui-designer`. Other Python, Kotlin, TypeScript, and Swift go to `app-engineer`. OpenTofu, Ansible, Dockerfiles, shell, and workflows go to `infra-engineer`.
+4. Plan, then delegate, then implement, then verify. Work is not done until `verifier` has passed real checks and the output is pasted.
+5. Do not silence a failure. A new suppression, a skipped test, `sorry`, an empty catch, or a lowered gate does not pass. A cited deviation is the only exception (CI-067).
+6. After two failed attempts at the same error, delegate the diagnosis to `escalation`, or stop and name the parent model to switch to. A rule file cannot change that model.

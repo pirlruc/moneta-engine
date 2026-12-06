@@ -1,0 +1,1 @@
+"""Stable row fingerprints."""

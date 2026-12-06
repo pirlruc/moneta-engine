@@ -1,0 +1,68 @@
+repo: pirlruc/moneta-engine
+
+milestones:
+  - name: Phase 1 — Foundation
+    epics:
+      - id: ME-001
+        status: open
+        title: Choose the engine stack
+        overview:
+          problem: >-
+            A spreadsheet cannot categorize or split bank lines, and a
+            personal ledger must not put statements in git.
+          goal: >-
+            A public Python 3.13 workspace with pinned guardrails, a High
+            quality caller, and a check that rejects personal data files.
+        decision: >-
+          In the context of a self-hosted personal expense manager that
+          imports bank and card files, facing a spreadsheet that cannot
+          categorize or split lines automatically, we decided a Python 3.13
+          FastAPI service with PostgreSQL 18, SQLAlchemy/Alembic and a
+          scikit-learn classifier, to achieve typed parsing, exact money,
+          and learnable categorization, accepting a two-container deployment
+          and a server-side session store.
+        acceptance_criteria:
+          - The workspace has contracts, ingest, classify, and api members
+          - Local CI matches the High python-quality caller
+          - A tracked spreadsheet outside synthetic fixtures fails the data-file check
+        guardrail_refs:
+          - PY-RUN-001
+          - PY-RUN-003
+        tasks:
+          - id: ME-001-T1
+            status: open
+            title: Scaffold the repository and pin guardrails
+            instructions:
+              files:
+                - .gitmodules
+                - docs/guardrails
+                - .github/scaffold
+            verification:
+              - sh scripts/check-submodule-pins.sh
+            guardrail_refs:
+              - PY-RUN-001
+          - id: ME-001-T2
+            status: open
+            title: Reject personal data files
+            instructions:
+              files:
+                - .gitignore
+                - .gitleaks.toml
+                - scripts/check-no-data-files.sh
+            verification:
+              - sh scripts/check-no-data-files.sh
+            guardrail_refs:
+              - PY-SEC-003
+          - id: ME-001-T3
+            status: open
+            title: Add the uv workspace and the quality caller
+            instructions:
+              files:
+                - pyproject.toml
+                - .github/workflows/ci.yml
+                - scripts/check-ci-local.sh
+            verification:
+              - bash scripts/check-ci-local.sh
+            guardrail_refs:
+              - PY-RUN-003
+              - PY-TEST-002
