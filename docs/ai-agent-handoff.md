@@ -18,7 +18,7 @@
 | P1 T1 | Merged to `main` in pull request #2 (`69401e6`). |
 | P1 schema | Merged to `main` in pull request #3 (`73b2a1c`). |
 | P1 T3 auth | Merged to `main` in pull request #4 (`44d1f8f`). |
-| P1 T4 CRUD | Household, scope, account, and taxonomy routes. Next is the OpenAPI export. |
+| P1 T4 CRUD | Merged to `main` in pull request #6 (`9d9b43b`). Next is the OpenAPI export. |
 
 ## Commands
 
@@ -52,7 +52,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. Export the OpenAPI document (`scripts/export-openapi.py`) once the CRUD routes are on `main`.
+1. Export the OpenAPI document (`scripts/export-openapi.py`).
 2. Create `pirlruc/moneta-web` only after that export exists, unless the web skeleton (P0 T4) is wanted first.
 
 ## Recent history
@@ -61,7 +61,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #2 merged the contracts onto `main` (`69401e6`).
 - Pull request #3 merged the ledger schema onto `main` (`73b2a1c`).
 - Pull request #4 merged sign-in onto `main` (`44d1f8f`). Sessions store HMAC-SHA256 digests. Login is the only mutation without a CSRF header. Lockout is in-process.
-- CRUD routes for members, scopes, shares, accounts, categories, tags, aliases, profiles, and the legacy map. Lists are cursor pages. A subcategory merge rewrites references and deletes the source. Seeded category labels are checked for pt-PT and en. Pull request #6.
+- Pull request #6 merged the household and taxonomy routes onto `main` (`9d9b43b`). Lists are cursor pages. A subcategory merge rewrites references and deletes the source. Seeded category labels are checked for pt-PT and en.
 
 ## Auth notes
 
