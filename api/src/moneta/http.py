@@ -1,0 +1,199 @@
+"""Shared request helpers for the household and taxonomy routes."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from fastapi import Request
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session as DbSession
+from starlette.responses import JSONResponse
+
+from moneta.auth.payloads import UserView
+from moneta.auth.routes import signed_session
+from moneta.errors import coded, finish
+from moneta.settings import Settings
+from moneta_contracts.labels import LocalizedLabel
+
+Clock = Callable[[], datetime]
+Opener = Callable[[], DbSession]
+
+
+@dataclass(frozen=True)
+class Bound:
+    """The request and the database opener a route closes over."""
+
+    request: Request
+    open_db: Opener
+    settings: Settings
+    now: Clock
+
+
+class _Keyed(Protocol):
+    """A row that has an id for cursor paging."""
+
+    id: UUID
+
+
+def require_user(
+    request: Request,
+    open_db: Opener,
+    settings: Settings,
+    now: Clock,
+) -> UserView | JSONResponse:
+    """Return the signed-in user, or the refusal already built.
+
+    Returns:
+        The user, or a problem response.
+    """
+    signed = signed_session(request, open_db, settings, now)
+    if isinstance(signed, JSONResponse):
+        return signed
+    return signed[0]
+
+
+def commit(db: DbSession) -> str | None:
+    """Commit, mapping a unique-constraint failure to `conflict`.
+
+    Returns:
+        `conflict`, or None when the commit succeeded.
+    """
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return "conflict"
+    return None
+
+
+def parse_cursor(raw: str | None) -> tuple[UUID | None, str | None]:
+    """Parse a cursor. An empty cursor means the first page.
+
+    Returns:
+        The UUID and None, or None and `invalid_cursor`.
+    """
+    if not raw:
+        return None, None
+    try:
+        return UUID(raw), None
+    except ValueError:
+        return None, "invalid_cursor"
+
+
+def next_cursor(ids: list[UUID], limit: int) -> tuple[list[UUID], str | None]:
+    """Keep one page and name the next cursor.
+
+    Returns:
+        The ids on this page and the cursor for the following page.
+    """
+    if len(ids) <= limit:
+        return ids, None
+    kept = ids[:limit]
+    return kept, str(kept[-1])
+
+
+def label_dump(label: LocalizedLabel) -> dict[str, object]:
+    """Store a label with the pt-PT key the database expects.
+
+    Returns:
+        The JSON object written to the label column.
+    """
+    stored: dict[str, object] = {"pt-PT": label.pt_pt}
+    if label.en is not None:
+        stored["en"] = label.en
+    return stored
+
+
+def label_text(raw: dict[str, object]) -> dict[str, str]:
+    """Copy the string entries of a stored label.
+
+    Returns:
+        The bilingual label.
+    """
+    found: dict[str, str] = {}
+    for key, value in raw.items():
+        if isinstance(value, str):
+            found[key] = value
+    return found
+
+
+def labelled(row_id: UUID, code: str, label: dict[str, object], kind: str) -> dict[str, object]:
+    """Copy the fields a scope and a category share.
+
+    Returns:
+        The common JSON fields.
+    """
+    body: dict[str, object] = {}
+    body["id"] = str(row_id)
+    body["code"] = code
+    body["label"] = label_text(label)
+    body["kind"] = kind
+    return body
+
+
+def missing() -> JSONResponse:
+    """Return the shared not-found problem.
+
+    Returns:
+        A 404 problem response.
+    """
+    return coded("not_found")
+
+
+def load_page[RowT: _Keyed](
+    bound: Bound,
+    cursor: str | None,
+    limit: int,
+    query: Callable[[DbSession, UUID | None, int], list[RowT]],
+    view: Callable[[RowT], dict[str, object]],
+) -> JSONResponse:
+    """Return one page after checking the session and the cursor.
+
+    Returns:
+        The page, or a problem response.
+    """
+    user = require_user(bound.request, bound.open_db, bound.settings, bound.now)
+    if isinstance(user, JSONResponse):
+        return user
+    parsed, error = parse_cursor(cursor)
+    if error is not None:
+        return coded("invalid_cursor")
+    bounded = min(max(limit, 1), 200)
+    with bound.open_db() as db:
+        rows = query(db, parsed, bounded)
+    ids, nxt = next_cursor([row.id for row in rows], bounded)
+    body = {"items": [view(row) for row in rows[: len(ids)]], "next_cursor": nxt}
+    return finish(JSONResponse(body))
+
+
+def created[RowT](
+    db: DbSession,
+    row: RowT,
+    view: Callable[[RowT], dict[str, object]],
+) -> JSONResponse:
+    """Insert a row and return it.
+
+    Returns:
+        The created JSON, or a conflict problem.
+    """
+    db.add(row)
+    if commit(db) == "conflict":
+        return coded("conflict")
+    return finish(JSONResponse(view(row), status_code=201))
+
+
+def saved[RowT](
+    db: DbSession,
+    row: RowT,
+    view: Callable[[RowT], dict[str, object]],
+) -> JSONResponse:
+    """Commit an edited row and return it.
+
+    Returns:
+        The updated JSON, or a conflict problem.
+    """
+    if commit(db) == "conflict":
+        return coded("conflict")
+    return finish(JSONResponse(view(row)))

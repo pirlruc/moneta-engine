@@ -104,3 +104,40 @@ milestones:
               - APP-HTTP-001
               - PY-SEC-005
               - PY-SEC-006
+      - id: ME-004
+        status: open
+        title: Edit the household and the taxonomy
+        overview:
+          problem: >-
+            Categories, shares, and accounts change, and a person must be
+            able to edit them without a database console.
+          goal: >-
+            Signed-in routes for members, scopes, accounts, and the
+            taxonomy, with bilingual labels and cursor pages.
+        decision: >-
+          In the context of a household ledger whose taxonomy changes over
+          time, facing labels and shares that must be editable without a
+          database console, we decided signed-in CRUD with cursor pages and
+          bilingual labels, to achieve a manageable taxonomy before any
+          import, accepting that a subcategory merge rewrites references
+          and then deletes the source.
+        acceptance_criteria:
+          - Members, scopes, shares, accounts, categories, tags, aliases, profiles, and the legacy map have routes
+          - Every seeded category label has pt-PT and en
+          - List routes return a cursor page
+        guardrail_refs:
+          - APP-HTTP-001
+          - PY-TEST-002
+        tasks:
+          - id: ME-004-T1
+            status: done
+            title: Add the household and taxonomy routes
+            instructions:
+              files:
+                - api/src/moneta/routes
+                - api/src/moneta/http.py
+            verification:
+              - bash scripts/check-ci-local.sh
+            guardrail_refs:
+              - APP-HTTP-001
+              - PY-TEST-002

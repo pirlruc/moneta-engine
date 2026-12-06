@@ -22,6 +22,11 @@ from moneta.auth.startup import check_runtime
 from moneta.auth.throttle import LoginThrottle
 from moneta.errors import finish, problem
 from moneta.models import AppUser
+from moneta.routes.accounts import add_account_routes
+from moneta.routes.members import add_member_routes
+from moneta.routes.reference import add_reference_routes
+from moneta.routes.scopes import add_scope_routes
+from moneta.routes.taxonomy import add_taxonomy_routes
 from moneta.settings import Settings
 
 _MIGRATIONS = Path(__file__).resolve().parents[3] / "api" / "migrations"
@@ -102,6 +107,11 @@ def create_app(
 
     app = FastAPI(lifespan=lifespan)
     add_auth_routes(app, settings, open_db, limiter, clock)
+    add_member_routes(app, settings, open_db, clock)
+    add_scope_routes(app, settings, open_db, clock)
+    add_account_routes(app, settings, open_db, clock)
+    add_taxonomy_routes(app, settings, open_db, clock)
+    add_reference_routes(app, settings, open_db, clock)
     app.get("/api/v1/ready")(_ready(open_db, settings, clock))
 
     @app.exception_handler(RequestValidationError)
