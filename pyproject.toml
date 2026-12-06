@@ -15,6 +15,7 @@ members = ["contracts", "ingest", "classify", "api"]
 dev = [
   "bandit[toml]==1.9.4",
   "coverage[toml]>=7.13.5",
+  "hypothesis>=6.140",
   "interrogate>=1.7.0",
   "mypy>=1.20.2",
   "pip-audit>=2.9",
@@ -50,6 +51,7 @@ explicit_package_bases = true
 mypy_path = ["contracts/src", "ingest/src", "classify/src", "api/src"]
 namespace_packages = true
 no_implicit_optional = true
+plugins = ["pydantic.mypy"]
 python_version = "3.13"
 show_error_codes = true
 strict = true
@@ -112,6 +114,8 @@ docstring-code-format = true
 
 [tool.ruff.lint]
 select = ["B", "C4", "C90", "D", "DOC", "E", "F", "I", "S", "SIM", "UP", "W"]
+# Google style documents __init__ on the class. pydoclint rejects a second docstring.
+ignore = ["D107"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 8

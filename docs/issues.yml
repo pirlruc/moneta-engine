@@ -30,7 +30,7 @@ milestones:
           - PY-RUN-003
         tasks:
           - id: ME-001-T1
-            status: open
+            status: done
             title: Scaffold the repository and pin guardrails
             instructions:
               files:
@@ -42,7 +42,7 @@ milestones:
             guardrail_refs:
               - PY-RUN-001
           - id: ME-001-T2
-            status: open
+            status: done
             title: Reject personal data files
             instructions:
               files:
@@ -54,7 +54,7 @@ milestones:
             guardrail_refs:
               - PY-SEC-003
           - id: ME-001-T3
-            status: open
+            status: done
             title: Add the uv workspace and the quality caller
             instructions:
               files:
