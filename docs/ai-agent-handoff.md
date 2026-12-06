@@ -66,5 +66,6 @@ uv run alembic upgrade head && uv run alembic check
 - Startup refuses a secret under 32 bytes, an empty household unless `MONETA_BOOTSTRAP=true`, or a non-loopback bind unless `MONETA_TRUSTED_PROXY=true`.
 - Five bad passwords lock the account for one minute, doubling up to 60. Five login attempts per minute per IP. A restart clears both counters.
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
+- Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
 *Last updated: 2026-12-06*
