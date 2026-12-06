@@ -23,6 +23,7 @@ from moneta_contracts.templates import (
     PercentPart,
     RatioPart,
     RemainderPart,
+    TemplatePart,
     check_template,
 )
 
@@ -57,7 +58,7 @@ def test_template_percent_rules() -> None:
         PercentPart.model_validate({"part": "percent", "bp": 10_000, **labels}),
     ]
     check_template(whole)
-    with_rest = [
+    with_rest: list[TemplatePart] = [
         PercentPart.model_validate({"part": "percent", "bp": 2500, **labels}),
         RemainderPart.model_validate({"part": "remainder", **labels}),
     ]

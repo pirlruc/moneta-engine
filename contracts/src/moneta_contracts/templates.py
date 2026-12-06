@@ -1,5 +1,6 @@
 """Split templates. Parts are fixed, percent, ratio, or a single remainder."""
 
+from collections.abc import Sequence
 from typing import Annotated
 
 from pydantic import Field
@@ -44,7 +45,7 @@ TemplatePart = Annotated[
 ]
 
 
-def check_template(parts: list[TemplatePart]) -> None:
+def check_template(parts: Sequence[TemplatePart]) -> None:
     """Reject a template whose parts cannot be allocated exactly.
 
     Raises:
@@ -55,7 +56,7 @@ def check_template(parts: list[TemplatePart]) -> None:
         raise ContractInvalid(errors)
 
 
-def _template_errors(parts: list[TemplatePart]) -> list[FieldError]:
+def _template_errors(parts: Sequence[TemplatePart]) -> list[FieldError]:
     """Collect every reason a template cannot be allocated.
 
     Returns:
@@ -69,7 +70,7 @@ def _template_errors(parts: list[TemplatePart]) -> list[FieldError]:
     return errors
 
 
-def _remainder_errors(parts: list[TemplatePart]) -> list[FieldError]:
+def _remainder_errors(parts: Sequence[TemplatePart]) -> list[FieldError]:
     """Record an error when a template has two remainders.
 
     Returns:
@@ -87,22 +88,22 @@ def _remainder_errors(parts: list[TemplatePart]) -> list[FieldError]:
     ]
 
 
-def _percent_parts(parts: list[TemplatePart]) -> list[PercentPart]:
+def _percent_parts(parts: Sequence[TemplatePart]) -> list[PercentPart]:
     """Return the percent parts."""
     return [part for part in parts if isinstance(part, PercentPart)]
 
 
-def _ratio_parts(parts: list[TemplatePart]) -> list[RatioPart]:
+def _ratio_parts(parts: Sequence[TemplatePart]) -> list[RatioPart]:
     """Return the ratio parts."""
     return [part for part in parts if isinstance(part, RatioPart)]
 
 
-def _remainder_parts(parts: list[TemplatePart]) -> list[RemainderPart]:
+def _remainder_parts(parts: Sequence[TemplatePart]) -> list[RemainderPart]:
     """Return the remainder parts."""
     return [part for part in parts if isinstance(part, RemainderPart)]
 
 
-def _share_errors(parts: list[TemplatePart]) -> list[FieldError]:
+def _share_errors(parts: Sequence[TemplatePart]) -> list[FieldError]:
     """Record mixed shares and percent totals that cannot allocate.
 
     Returns:
