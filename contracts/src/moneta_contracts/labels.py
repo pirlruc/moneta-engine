@@ -1,5 +1,6 @@
 """Bilingual labels, and the scope and category a part can name."""
 
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -12,8 +13,8 @@ class LocalizedLabel(BaseModel):
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    pt_pt: str = Field(alias="pt-PT", min_length=1, max_length=80)
-    en: str | None = Field(default=None, max_length=80)
+    pt_pt: Annotated[str, Field(alias="pt-PT", min_length=1, max_length=80)]
+    en: Annotated[str | None, Field(max_length=80)] = None
 
     @model_validator(mode="after")
     def english_is_not_blank(self) -> "LocalizedLabel":
@@ -49,4 +50,4 @@ class CategoryTarget(BaseModel):
     category_code: Code
     subcategory_code: Code | None = None
     beneficiary_id: UUID | None = None
-    tags: list[Code] = Field(default_factory=list, max_length=20)
+    tags: Annotated[list[Code], Field(max_length=20)] = []

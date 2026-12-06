@@ -1,5 +1,6 @@
 """Payloads shared by confirmation, problems, and pages."""
 
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,7 +15,7 @@ class AllocationDraft(CategoryTarget):
     """One labelled part of a line. The parts of a line sum to its amount."""
 
     amount_minor: Minor
-    note: str | None = Field(default=None, max_length=200)
+    note: Annotated[str | None, Field(max_length=200)] = None
     source: AllocationSource
 
 
@@ -24,7 +25,7 @@ class ScopeAttestation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     scope_id: UUID
-    count: int = Field(ge=0)
+    count: Annotated[int, Field(ge=0)]
     total_minor: Minor
 
 
@@ -34,7 +35,7 @@ class Attestation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     by_scope: list[ScopeAttestation]
-    total_count: int = Field(ge=0)
+    total_count: Annotated[int, Field(ge=0)]
     total_minor: Minor
 
 
@@ -45,9 +46,9 @@ class Problem(BaseModel):
 
     type: str = "about:blank"
     title: str
-    status: int = Field(ge=400, le=599)
+    status: Annotated[int, Field(ge=400, le=599)]
     code: str
-    errors: list[FieldError] = Field(default_factory=list)
+    errors: list[FieldError] = []
 
 
 def check_allocations(total: int, parts: list[AllocationDraft]) -> None:
