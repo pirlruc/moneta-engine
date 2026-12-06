@@ -4,8 +4,14 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from auth_support import database_url
+from moneta.http import label_text
 from moneta.models import Category
 from moneta.seed import incomplete_labels
+
+
+def test_label_text_skips_non_strings() -> None:
+    """A stored label keeps only string entries."""
+    assert label_text({"pt-PT": "Casa", "en": 1}) == {"pt-PT": "Casa"}
 
 
 def test_incomplete_labels_names_the_code() -> None:

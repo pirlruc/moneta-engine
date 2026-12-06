@@ -93,7 +93,8 @@ ignore = [".venv", "build", "dist"]
 # Alembic revision modules are generated and use dynamic op/context members.
 ignore-patterns = ["^env\\.py$", "^[0-9a-f]{8,}_.*\\.py$"]
 py-version = "3.13"
-source-roots = ["contracts/src", "ingest/src", "classify/src", "api/src"]
+source-roots = ["contracts/src", "ingest/src", "classify/src", "api/src", "api/tests"]
+init-hook = 'import sys; sys.path.append("api/tests")'
 
 [tool.pylint.messages_control]
 disable = ["too-few-public-methods", "unnecessary-ellipsis"]

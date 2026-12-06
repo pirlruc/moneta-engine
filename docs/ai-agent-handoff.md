@@ -48,6 +48,7 @@ uv run alembic upgrade head && uv run alembic check
 - Radon maintainability is per file and the floor is 40. Keep the rule walker split across `rules.py`, `rule_text.py`, and `rule_numbers.py`. Keep ledger models split across `accounts`, `statement`, `transactions`, `import_rows`, `allocations`, `rule_tables`, `runs`, and `reporting`.
 - The allocation-sum trigger is deferred, so it fires at commit. A host pytest uses `localhost:54329`; the CI container uses `host.docker.internal:54329`.
 - Ruff `D107` is ignored. Google style and pydoclint document `__init__` on the class.
+- CI branch coverage includes migrations and tests. Local pytest does not. Pylint cannot import `auth_support` unless `[tool.pylint.main] init-hook` appends `api/tests`.
 
 ## Suggested next work
 
@@ -60,7 +61,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #2 merged the contracts onto `main` (`69401e6`).
 - Pull request #3 merged the ledger schema onto `main` (`73b2a1c`).
 - Pull request #4 merged sign-in onto `main` (`44d1f8f`). Sessions store HMAC-SHA256 digests. Login is the only mutation without a CSRF header. Lockout is in-process.
-- CRUD routes for members, scopes, shares, accounts, categories, tags, aliases, profiles, and the legacy map. Lists are cursor pages. A subcategory merge rewrites references and deletes the source. Seeded category labels are checked for pt-PT and en.
+- CRUD routes for members, scopes, shares, accounts, categories, tags, aliases, profiles, and the legacy map. Lists are cursor pages. A subcategory merge rewrites references and deletes the source. Seeded category labels are checked for pt-PT and en. Pull request #6.
 
 ## Auth notes
 
