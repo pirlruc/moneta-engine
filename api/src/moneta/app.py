@@ -105,7 +105,7 @@ def create_app(
         """
         return holder[0]()
 
-    app = FastAPI(lifespan=lifespan)
+    app = FastAPI(title="moneta-engine", version="0.1.0", lifespan=lifespan)
     add_auth_routes(app, settings, open_db, limiter, clock)
     add_member_routes(app, settings, open_db, clock)
     add_scope_routes(app, settings, open_db, clock)

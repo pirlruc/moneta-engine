@@ -1,0 +1,22 @@
+# Breaking-change check for the committed OpenAPI document.
+# Pin is the peeled commit of annotated tag v6.17.1 (CI-034).
+
+name: openapi
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  openapi-diff:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+    uses: pirlruc/commondevops/.github/workflows/common-openapi-diff.yml@765871512ca56f4a0e564249179d14ad9ad919a6 # v6.17.1
+    with:
+      spec: openapi.json
+      scripts_ref: 765871512ca56f4a0e564249179d14ad9ad919a6 # v6.17.1
+      blocking: true
