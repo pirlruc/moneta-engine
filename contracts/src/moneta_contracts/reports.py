@@ -1,5 +1,7 @@
 """Figures reports return. Pending rows are counted and not included."""
 
+from typing import Annotated
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from moneta_contracts.money import Minor
@@ -10,5 +12,5 @@ class PendingFigure(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    count: int = Field(ge=0)
+    count: Annotated[int, Field(ge=0)]
     total_minor: Minor

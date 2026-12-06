@@ -1,0 +1,7 @@
+# The quality job checks pydevops out into .devops and scans this directory.
+# That checkout is the toolchain, not this application. Application packages
+# stay in the scan.
+exclude:
+  - "**/.devops/**"
+  - "**/.venv/**"
+  - "**/.git/**"

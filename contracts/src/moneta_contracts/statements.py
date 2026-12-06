@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -13,17 +14,17 @@ class ParsedLine(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    row_no: int = Field(ge=1)
+    row_no: Annotated[int, Field(ge=1)]
     booking_date: date
     value_date: date
-    description: str = Field(min_length=1, max_length=500)
+    description: Annotated[str, Field(min_length=1, max_length=500)]
     amount_minor: Minor
     currency: CurrencyCode
     original_amount_minor: Minor | None = None
     original_currency: CurrencyCode | None = None
-    fx_rate: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=6)
+    fx_rate: Annotated[Decimal | None, Field(gt=0, max_digits=14, decimal_places=6)] = None
     balance_after_minor: Minor | None = None
-    external_ref: str | None = Field(default=None, max_length=120)
+    external_ref: Annotated[str | None, Field(max_length=120)] = None
 
 
 class CardStatementTotals(BaseModel):
@@ -44,9 +45,9 @@ class ParsedStatement(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    parser: str = Field(min_length=1, max_length=40)
-    institution: str = Field(min_length=1, max_length=40)
-    account_hint: str | None = Field(default=None, max_length=64)
+    parser: Annotated[str, Field(min_length=1, max_length=40)]
+    institution: Annotated[str, Field(min_length=1, max_length=40)]
+    account_hint: Annotated[str | None, Field(max_length=64)] = None
     period_start: date | None = None
     period_end: date | None = None
     lines: list[ParsedLine]
@@ -58,15 +59,15 @@ class CsvProfile(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    delimiter: str = Field(min_length=1, max_length=1)
-    encoding: str = Field(pattern="^(utf-8|cp1252)$")
-    skip_rows: int = Field(ge=0, le=50)
+    delimiter: Annotated[str, Field(min_length=1, max_length=1)]
+    encoding: Annotated[str, Field(pattern="^(utf-8|cp1252)$")]
+    skip_rows: Annotated[int, Field(ge=0, le=50)]
     header_row: bool
     columns: dict[str, str]
-    date_format: str = Field(min_length=1, max_length=40)
-    decimal_separator: str = Field(pattern="^[.,]$")
-    thousands_separator: str = Field(pattern=r"^[ .]?$")
-    amount_sign: str = Field(pattern="^(as_is|invert)$")
+    date_format: Annotated[str, Field(min_length=1, max_length=40)]
+    decimal_separator: Annotated[str, Field(pattern="^[.,]$")]
+    thousands_separator: Annotated[str, Field(pattern=r"^[ .]?$")]
+    amount_sign: Annotated[str, Field(pattern="^(as_is|invert)$")]
     default_currency: CurrencyCode
 
     @model_validator(mode="after")

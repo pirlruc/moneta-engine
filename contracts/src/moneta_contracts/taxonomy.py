@@ -1,5 +1,6 @@
 """Household and taxonomy drafts."""
 
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -15,7 +16,7 @@ class MemberDraft(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    display_name: str = Field(min_length=1, max_length=80)
+    display_name: Annotated[str, Field(min_length=1, max_length=80)]
     kind: MemberKind
     is_settlement_party: bool = False
 
@@ -57,7 +58,7 @@ class CategoryDraft(BaseModel):
     label: LocalizedLabel
     kind: CategoryKind
     budget_class: BudgetClass
-    sort: int = Field(ge=0, le=10_000)
+    sort: Annotated[int, Field(ge=0, le=10_000)]
 
     @model_validator(mode="after")
     def budget_matches_kind(self) -> "CategoryDraft":
@@ -86,8 +87,8 @@ class AccountDraft(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=1, max_length=80)
+    name: Annotated[str, Field(min_length=1, max_length=80)]
     kind: AccountKind
-    institution: str = Field(min_length=1, max_length=40)
+    institution: Annotated[str, Field(min_length=1, max_length=40)]
     currency: CurrencyCode
     default_scope_code: Code | None = None

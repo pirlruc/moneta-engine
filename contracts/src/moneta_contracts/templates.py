@@ -15,34 +15,32 @@ _BP = 10_000
 class FixedPart(CategoryTarget):
     """A constant number of minor units, with the total's sign applied later."""
 
-    part: str = Field(pattern="^fixed$")
-    minor: Minor = Field(ge=0)
+    part: Annotated[str, Field(pattern="^fixed$")]
+    minor: Annotated[Minor, Field(ge=0)]
 
 
 class PercentPart(CategoryTarget):
     """A share in basis points."""
 
-    part: str = Field(pattern="^percent$")
+    part: Annotated[str, Field(pattern="^percent$")]
     bp: ShareBp
 
 
 class RatioPart(CategoryTarget):
     """A positive weight. The weights share whatever remains."""
 
-    part: str = Field(pattern="^ratio$")
-    weight: Minor = Field(gt=0)
+    part: Annotated[str, Field(pattern="^ratio$")]
+    weight: Annotated[Minor, Field(gt=0)]
 
 
 class RemainderPart(CategoryTarget):
     """Whatever is left after the other parts. At most one per template."""
 
-    part: str = Field(pattern="^remainder$")
+    part: Annotated[str, Field(pattern="^remainder$")]
 
 
-TemplatePart = Annotated[
-    FixedPart | PercentPart | RatioPart | RemainderPart,
-    Field(discriminator="part"),
-]
+_Parts = FixedPart | PercentPart | RatioPart | RemainderPart
+TemplatePart = Annotated[_Parts, Field(discriminator="part")]
 
 
 def check_template(parts: Sequence[TemplatePart]) -> None:
