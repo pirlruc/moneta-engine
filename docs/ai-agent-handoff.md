@@ -17,7 +17,7 @@
 | P0 T4 | moneta-web not started |
 | P1 T1 | Merged to `main` in pull request #2 (`69401e6`). |
 | P1 schema | Merged to `main` in pull request #3 (`73b2a1c`). |
-| P1 T3 auth | On `feature-auth`. Argon2id, server sessions, CSRF, login lockout, and startup refusals. Local CI was green. |
+| P1 T3 auth | Merged to `main` in pull request #4 (`44d1f8f`). |
 
 ## Commands
 
@@ -58,7 +58,7 @@ uv run alembic upgrade head && uv run alembic check
 - `chore(scaffold): bootstrap the moneta-engine workspace` — pins, four members, data-file guard, CI caller. On `feature-bootstrap`.
 - Pull request #2 merged the contracts onto `main` (`69401e6`).
 - Pull request #3 merged the ledger schema onto `main` (`73b2a1c`).
-- `feature-auth` adds sign-in. Sessions store HMAC-SHA256 digests. Login is the only mutation without a CSRF header. Lockout is in-process.
+- Pull request #4 merged sign-in onto `main` (`44d1f8f`). Sessions store HMAC-SHA256 digests. Login is the only mutation without a CSRF header. Lockout is in-process.
 
 ## Auth notes
 
