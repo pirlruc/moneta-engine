@@ -88,6 +88,8 @@ max-line-length = 100
 
 [tool.pylint.main]
 ignore = [".venv", "build", "dist"]
+# Alembic revision modules are generated and use dynamic op/context members.
+ignore-patterns = ["^env\\.py$", "^[0-9a-f]{8,}_.*\\.py$"]
 py-version = "3.13"
 source-roots = ["contracts/src", "ingest/src", "classify/src", "api/src"]
 
