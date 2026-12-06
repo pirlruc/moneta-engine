@@ -141,3 +141,39 @@ milestones:
             guardrail_refs:
               - APP-HTTP-001
               - PY-TEST-002
+      - id: ME-005
+        status: open
+        title: Publish the OpenAPI document
+        overview:
+          problem: >-
+            The web client needs generated types, and a later change must
+            not break that document silently.
+          goal: >-
+            A committed OpenAPI 3.1 document, regenerated from the routes,
+            with a breaking-change check.
+        decision: >-
+          In the context of a web client that generates its types from the
+          engine, facing a contract that would drift if it were written by
+          hand, we decided to export the FastAPI document and diff it on
+          each change, to achieve one contract for the API and the client,
+          accepting a committed document that must be regenerated with the
+          routes.
+        acceptance_criteria:
+          - scripts/export-openapi.py writes openapi.json
+          - The committed document validates as OpenAPI 3.1
+          - A pull request runs the OpenAPI diff workflow
+        guardrail_refs:
+          - PY-API-001
+        tasks:
+          - id: ME-005-T1
+            status: done
+            title: Export the OpenAPI document and diff it
+            instructions:
+              files:
+                - scripts/export-openapi.py
+                - openapi.json
+                - .github/workflows/openapi.yml
+            verification:
+              - bash scripts/check-ci-local.sh
+            guardrail_refs:
+              - PY-API-001
