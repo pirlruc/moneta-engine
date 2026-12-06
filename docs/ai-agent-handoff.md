@@ -19,7 +19,7 @@
 | P1 schema | Merged to `main` in pull request #3 (`73b2a1c`). |
 | P1 T3 auth | Merged to `main` in pull request #4 (`44d1f8f`). |
 | P1 T4 CRUD | Merged to `main` in pull request #6 (`9d9b43b`). |
-| P1 T5 OpenAPI | Export script, committed `openapi.json`, and the diff workflow. |
+| P1 T5 OpenAPI | Merged to `main` in pull request #8 (`4753819`). |
 
 ## Commands
 
@@ -50,12 +50,12 @@ uv run alembic upgrade head && uv run alembic check
 - The allocation-sum trigger is deferred, so it fires at commit. A host pytest uses `localhost:54329`; the CI container uses `host.docker.internal:54329`.
 - Ruff `D107` is ignored. Google style and pydoclint document `__init__` on the class.
 - CI branch coverage includes migrations and tests. Local pytest does not. Pylint cannot import `auth_support` unless `[tool.pylint.main] init-hook` appends `api/tests`.
-- `scripts/export-openapi.py` writes `openapi.json` from the registered routes without opening a database. The OpenAPI diff workflow compares that file. A new file has no base and the job records it as new.
+- `scripts/export-openapi.py` writes `openapi.json` from the registered routes without opening a database. The diff workflow runs `scripts/openapi-diff.sh` from this repository. A missing script fails the job once the document exists on the base ref.
 
 ## Suggested next work
 
-1. Create `pirlruc/moneta-web` against the committed `openapi.json` once this export is on `main`.
-2. Leave the release workflow for the first `v*` tag. It attaches `openapi.json` and does not run on a pull request.
+1. Create `pirlruc/moneta-web` against the committed `openapi.json`.
+2. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
 ## Recent history
 
@@ -64,6 +64,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #3 merged the ledger schema onto `main` (`73b2a1c`).
 - Pull request #4 merged sign-in onto `main` (`44d1f8f`). Sessions store HMAC-SHA256 digests. Login is the only mutation without a CSRF header. Lockout is in-process.
 - Pull request #6 merged the household and taxonomy routes onto `main` (`9d9b43b`). Lists are cursor pages. A subcategory merge rewrites references and deletes the source. Seeded category labels are checked for pt-PT and en.
+- Pull request #8 merged the OpenAPI export onto `main` (`4753819`). `scripts/export-openapi.py` writes `openapi.json`. The diff workflow treats a new document as new.
 
 ## Auth notes
 
