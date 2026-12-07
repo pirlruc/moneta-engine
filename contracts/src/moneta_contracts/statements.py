@@ -24,6 +24,7 @@ class ParsedLine(BaseModel):
     original_currency: CurrencyCode | None = None
     fx_rate: Annotated[Decimal | None, Field(gt=0, max_digits=14, decimal_places=6)] = None
     balance_after_minor: Minor | None = None
+    cashback_minor: Minor | None = None
     external_ref: Annotated[str | None, Field(max_length=120)] = None
 
 
@@ -38,6 +39,8 @@ class CardStatementTotals(BaseModel):
     new_balance_minor: Minor
     amount_debited_minor: Minor
     cashback_reported_minor: Minor | None = None
+    statement_date: date | None = None
+    due_date: date | None = None
 
 
 class StatementNote(BaseModel):
