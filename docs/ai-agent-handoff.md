@@ -31,7 +31,7 @@
 | P3 T1 | Merged to `main` in pull request #21 (`6664ca0`). `allocate` splits a line into minor units that sum to the line. A template only proposes drafts. Nothing is registered. |
 | P3 T2 | Merged to `main` in pull request #23 (`2213a4d`). FX fee, refund, card settlement, and cash withdrawal are proposals. A proposal does not register either side. The cash mirror is created only when a person confirms. |
 | P3 T3a | Merged to `main` in pull request #25 (`6dd59e1`). `compile_regex` compiles a pattern with RE2. An invalid pattern is `invalid_regex` and keeps the caller's JSON Pointer. The match tree, actions, and limits were already in contracts. A rule never confirms a line. |
-| P3 T3b | `compile_ruleset` orders the active rules and `evaluate` returns a proposal. The first classify or split decides. Every matching tag rule adds its tags. The reference walk agrees on the failed pointers. A trace is present only when explain is requested. Nothing is registered. |
+| P3 T3b | Merged to `main` in pull request #27 (`6ca72ac`). `compile_ruleset` orders the active rules and `evaluate` returns a proposal. The first classify or split decides. Every matching tag rule adds its tags. The reference walk agrees on the failed pointers. A trace is present only when explain is requested. Nothing is registered. |
 
 ## Commands
 
@@ -103,7 +103,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #24 merged the linker handoff onto `main` (`e25348d`).
 - Pull request #25 merged RE2 pattern compilation onto `main` (`6dd59e1`). An invalid pattern is a contract error and is not written to the process log.
 - Pull request #26 merged the RE2 handoff onto `main` (`17bdf40`).
-- `compile_ruleset` evaluates active rules in priority order. The first classify or split decides, tag rules add tags, and the reference walk agrees. Nothing is registered.
+- Pull request #27 merged rule evaluation onto `main` (`6ca72ac`). The first classify or split decides, tag rules add tags, and the reference walk agrees. Nothing is registered.
 
 ## Auth notes
 
