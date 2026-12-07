@@ -40,6 +40,15 @@ class CardStatementTotals(BaseModel):
     cashback_reported_minor: Minor | None = None
 
 
+class StatementNote(BaseModel):
+    """A preview warning. The statement is still returned."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: Annotated[str, Field(pattern="^balance_mismatch$")]
+    row: Annotated[int, Field(ge=1)]
+
+
 class ParsedStatement(BaseModel):
     """The result of one parser run."""
 
@@ -52,6 +61,7 @@ class ParsedStatement(BaseModel):
     period_end: date | None = None
     lines: list[ParsedLine]
     card_statement: CardStatementTotals | None = None
+    notes: list[StatementNote] = Field(default_factory=list)
 
 
 class CsvProfile(BaseModel):
@@ -90,6 +100,8 @@ class CsvProfile(BaseModel):
             "credit",
             "currency",
             "balance",
+            "original_amount",
+            "fx_rate",
         }
         if not {"booking_date", "value_date", "description"} <= names:
             raise ValueError("map booking_date, value_date, and description")

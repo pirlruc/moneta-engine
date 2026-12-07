@@ -9,7 +9,10 @@ description = "Parsers for bank and card files. Bytes in, statements out."
 requires-python = ">=3.13"
 authors = [{name = "pirlruc"}]
 license = "MIT"
-dependencies = ["moneta-contracts"]
+dependencies = [
+    "moneta-contracts",
+    "xlrd==2.0.1",
+]
 
 [tool.uv.sources]
 moneta-contracts = {workspace = true}
