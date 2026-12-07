@@ -1,7 +1,6 @@
 """OLE2 workbook parser for one checking-account export layout."""
 
 import re
-import unicodedata
 from datetime import date
 from decimal import Decimal
 from typing import Protocol, runtime_checkable
@@ -17,6 +16,7 @@ from moneta_ingest.amounts import (
 from moneta_ingest.balances import balance_notes
 from moneta_ingest.days import parse_day
 from moneta_ingest.errors import ParseError
+from moneta_ingest.folding import fold_label
 from moneta_ingest.registry import register
 from moneta_ingest.sniff import FileKind
 from moneta_ingest.workbook_io import excel_day, read_workbook
@@ -421,5 +421,4 @@ def _label(text: str) -> str:
     Returns:
         The folded title.
     """
-    folded = unicodedata.normalize("NFKD", text).replace("\xa0", " ")
-    return " ".join(folded.casefold().split())
+    return fold_label(text)

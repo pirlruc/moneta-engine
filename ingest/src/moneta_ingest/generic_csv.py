@@ -2,7 +2,6 @@
 
 import csv
 import io
-import unicodedata
 from datetime import date
 from decimal import Decimal
 
@@ -11,6 +10,7 @@ from moneta_ingest.amounts import parse_fx, parse_minor, parse_or_none, parse_or
 from moneta_ingest.balances import balance_notes
 from moneta_ingest.days import parse_day
 from moneta_ingest.errors import ParseError
+from moneta_ingest.folding import fold_label
 
 
 def bankinter_csv_profile() -> CsvProfile:
@@ -371,5 +371,4 @@ def _fold(text: str) -> str:
     Returns:
         The folded title.
     """
-    folded = unicodedata.normalize("NFKD", text).replace("\xa0", " ")
-    return " ".join(folded.casefold().split())
+    return fold_label(text)
