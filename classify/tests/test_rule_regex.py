@@ -3,7 +3,7 @@
 import pytest
 import re2
 
-from moneta_classify.rule_regex import _detail, compile_regex
+from moneta_classify.rule_regex import _bytes_text, _detail, compile_regex
 from moneta_contracts.errors import ContractInvalid
 
 
@@ -24,10 +24,14 @@ def test_a_nested_repetition_finishes() -> None:
 
 
 def test_a_message_is_text() -> None:
-    """A missing, text, or non-text argument stays a short string."""
+    """A bytes repr is decoded, and other text is kept."""
     assert _detail(re2.error()) == "invalid pattern"
     assert _detail(re2.error("missing )")) == "missing )"
-    assert _detail(re2.error(1)) == "invalid pattern"
+    assert _detail(re2.error(b"missing ': (")) == "missing ': ("
+    assert _detail(re2.error(b"caf\xc3\xa9")) == "café"
+    assert _detail(re2.error("bork")) == "bork"
+    assert _bytes_text("b'") is None
+    assert _bytes_text("b'\\u0100'") is None
 
 
 def test_an_invalid_pattern_names_the_pointer(capsys: pytest.CaptureFixture[str]) -> None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import codecs
+
 import re2
 
 from moneta_contracts.errors import ContractInvalid, FieldError
@@ -60,11 +62,38 @@ def _detail(exc: re2.error) -> str:
     Returns:
         The decoded message, or a short fallback when RE2 gave none.
     """
-    if not exc.args:
-        return "invalid pattern"
-    raw = exc.args[0]
-    if isinstance(raw, bytes):
-        return raw.decode("utf-8", "replace")
-    if isinstance(raw, str):
-        return raw
-    return "invalid pattern"
+    text = str(exc)
+    decoded = _bytes_text(text)
+    if decoded is not None:
+        return decoded
+    return text or "invalid pattern"
+
+
+def _bytes_text(text: str) -> str | None:
+    """Decode a bytes repr such as ``b'missing'``.
+
+    Returns:
+        The text, or None when `text` is not a bytes literal.
+    """
+    body = _body(text)
+    if body is None:
+        return None
+    try:
+        chars = codecs.decode(body, "unicode_escape")
+        return chars.encode("latin-1").decode("utf-8", "replace")
+    except UnicodeError:
+        return None
+
+
+def _body(text: str) -> str | None:
+    """Return the inside of a bytes repr.
+
+    Returns:
+        The quoted body, or None when `text` is not quoted that way.
+    """
+    if len(text) < 3 or text[0] != "b":
+        return None
+    quote = text[1]
+    if quote not in "'\"" or text[-1] != quote:
+        return None
+    return text[2:-1]
