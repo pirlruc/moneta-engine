@@ -43,3 +43,5 @@ class HistoryHit:
 
     parts: tuple[AllocationDraft, ...]
     confidence: Decimal
+    count: int = 0
+    share: Decimal = Decimal("0")

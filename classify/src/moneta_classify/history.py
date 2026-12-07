@@ -110,7 +110,7 @@ def _hit(total: int, parts: tuple[PastPart, ...], share: Fraction, count: int) -
     """
     amounts = _amounts(total, parts)
     drafts = tuple(_draft(part, amount) for part, amount in zip(parts, amounts, strict=True))
-    return HistoryHit(drafts, _confidence(share, count))
+    return HistoryHit(drafts, _confidence(share, count), count, _shown(share))
 
 
 def _amounts(total: int, parts: tuple[PastPart, ...]) -> list[int]:
@@ -163,5 +163,14 @@ def _confidence(share: Fraction, count: int) -> Decimal:
     """
     factor = min(Fraction(1), Fraction(count, 10))
     value = share * factor
-    exact = Decimal(value.numerator) / Decimal(value.denominator)
+    return _shown(value)
+
+
+def _shown(share: Fraction) -> Decimal:
+    """Round an exact share to the thousandth.
+
+    Returns:
+        The decimal share.
+    """
+    exact = Decimal(share.numerator) / Decimal(share.denominator)
     return exact.quantize(_MILLI)
