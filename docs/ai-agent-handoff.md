@@ -16,6 +16,7 @@
 | P0 T1–T3 | Done. `main` is the default branch. Bootstrap is `22184a8`. |
 | P0 T4 | [moneta-web](https://github.com/pirlruc/moneta-web) skeleton is on `main`. First commit `dfec87a` (empty remote). That repo's pull request #2 merged the coverage fix (`4e532b7`). |
 | P7 T2 | That repo's pull request #3 merged the typed client (`8004f0b`). Money parse round-trips in pt-PT and en. Pagination stops on a repeated cursor. |
+| P7 T3a | That repo's pull request #4 merged catalog checks and the pre-login locale (`94753ef`). |
 | P1 T1 | Merged to `main` in pull request #2 (`69401e6`). |
 | P1 schema | Merged to `main` in pull request #3 (`73b2a1c`). |
 | P1 T3 auth | Merged to `main` in pull request #4 (`44d1f8f`). |
@@ -52,10 +53,11 @@ uv run alembic upgrade head && uv run alembic check
 - Ruff `D107` is ignored. Google style and pydoclint document `__init__` on the class.
 - CI branch coverage includes migrations and tests. Local pytest does not. Pylint cannot import `auth_support` unless `[tool.pylint.main] init-hook` appends `api/tests`.
 - `scripts/export-openapi.py` writes `openapi.json` from the registered routes without opening a database. The diff workflow runs `scripts/openapi-diff.sh` from this repository. A missing script fails the job once the document exists on the base ref.
+- `Problem.code` is an open string in `openapi.json`. The web catalog check reads an error-code enum and currently matches an empty set.
 
 ## Suggested next work
 
-1. i18n checks and the pre-login locale on [moneta-web](https://github.com/pirlruc/moneta-web) (P7 T3a), then the login shell (P7 T3b).
+1. Login shell, theme, and language menu on [moneta-web](https://github.com/pirlruc/moneta-web) (P7 T3b).
 2. Engine parsers after that shell. Do not register an imported line without confirmation.
 3. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
@@ -69,6 +71,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #8 merged the OpenAPI export onto `main` (`4753819`). `scripts/export-openapi.py` writes `openapi.json`. The diff workflow treats a new document as new.
 - [moneta-web](https://github.com/pirlruc/moneta-web) pull request #2 merged the coverage fix onto its `main` (`4e532b7`). Node's lcov reporter needs `coverage/` to exist, and a bare `coverage/` gitignore hid `src/coverage`.
 - [moneta-web](https://github.com/pirlruc/moneta-web) pull request #3 merged the typed client (`8004f0b`). Login is the only mutation that omits `X-CSRF-Token`.
+- [moneta-web](https://github.com/pirlruc/moneta-web) pull request #4 merged catalog checks and the pre-login locale (`94753ef`).
 
 ## Auth notes
 
