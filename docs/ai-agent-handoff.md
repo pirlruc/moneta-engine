@@ -15,6 +15,7 @@
 | --- | --- |
 | P0 T1–T3 | Done. `main` is the default branch. Bootstrap is `22184a8`. |
 | P0 T4 | [moneta-web](https://github.com/pirlruc/moneta-web) skeleton is on `main`. First commit `dfec87a` (empty remote). That repo's pull request #2 merged the coverage fix (`4e532b7`). |
+| P7 T2 | That repo's pull request #3 merged the typed client (`8004f0b`). Money parse round-trips in pt-PT and en. Pagination stops on a repeated cursor. |
 | P1 T1 | Merged to `main` in pull request #2 (`69401e6`). |
 | P1 schema | Merged to `main` in pull request #3 (`73b2a1c`). |
 | P1 T3 auth | Merged to `main` in pull request #4 (`44d1f8f`). |
@@ -54,7 +55,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. Signed-in shell on [moneta-web](https://github.com/pirlruc/moneta-web) against the vendored OpenAPI document.
+1. i18n checks and the pre-login locale on [moneta-web](https://github.com/pirlruc/moneta-web) (P7 T3a), then the login shell (P7 T3b).
 2. Engine parsers after that shell. Do not register an imported line without confirmation.
 3. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
@@ -67,6 +68,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #6 merged the household and taxonomy routes onto `main` (`9d9b43b`). Lists are cursor pages. A subcategory merge rewrites references and deletes the source. Seeded category labels are checked for pt-PT and en.
 - Pull request #8 merged the OpenAPI export onto `main` (`4753819`). `scripts/export-openapi.py` writes `openapi.json`. The diff workflow treats a new document as new.
 - [moneta-web](https://github.com/pirlruc/moneta-web) pull request #2 merged the coverage fix onto its `main` (`4e532b7`). Node's lcov reporter needs `coverage/` to exist, and a bare `coverage/` gitignore hid `src/coverage`.
+- [moneta-web](https://github.com/pirlruc/moneta-web) pull request #3 merged the typed client (`8004f0b`). Login is the only mutation that omits `X-CSRF-Token`.
 
 ## Auth notes
 
@@ -76,4 +78,4 @@ uv run alembic upgrade head && uv run alembic check
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
-*Last updated: 2026-12-06*
+*Last updated: 2026-12-07*
