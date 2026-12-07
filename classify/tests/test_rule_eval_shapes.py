@@ -3,7 +3,7 @@
 from moneta_classify.rule_compile import compile_tree
 from moneta_classify.rule_nodes import match_node
 from moneta_classify.rule_reference import interpret
-from rule_samples import group, sample_line
+from moneta_classify.rule_samples import group, sample_line
 
 
 def test_malformed_nodes_do_not_match() -> None:

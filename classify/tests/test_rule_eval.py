@@ -6,10 +6,10 @@ from hypothesis import strategies as st
 
 from moneta_classify.rule_eval import SourceRule, compile_ruleset, evaluate
 from moneta_classify.rule_reference import interpret
+from moneta_classify.rule_samples import CLASSIFY, FOOD, all_group, sample_line
 from moneta_contracts.errors import ContractInvalid
 from moneta_contracts.rule_actions import SplitAction, TagAction
 from moneta_contracts.rules import parse_match
-from rule_samples import CLASSIFY, FOOD, all_group, sample_line
 
 
 def test_the_earlier_priority_decides_and_tags_still_apply() -> None:

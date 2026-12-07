@@ -2,7 +2,7 @@
 
 from moneta_classify.rule_eval import SourceRule, compile_ruleset, evaluate
 from moneta_classify.rule_reference import interpret
-from rule_samples import ACCOUNT, CLASSIFY, group, sample_line
+from moneta_classify.rule_samples import ACCOUNT, CLASSIFY, group, sample_line
 
 
 def test_dates_currency_and_account_facts() -> None:

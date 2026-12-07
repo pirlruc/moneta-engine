@@ -52,7 +52,7 @@ check_untyped_defs = true
 disallow_incomplete_defs = true
 disallow_untyped_defs = true
 explicit_package_bases = true
-mypy_path = ["contracts/src", "ingest/src", "classify/src", "classify/tests", "api/src", "api/tests", "typings"]
+mypy_path = ["contracts/src", "ingest/src", "classify/src", "api/src", "api/tests", "typings"]
 namespace_packages = true
 no_implicit_optional = true
 plugins = ["pydantic.mypy"]
@@ -63,7 +63,7 @@ warn_return_any = true
 warn_unused_configs = true
 
 [tool.pytest.ini_options]
-pythonpath = ["api/tests", "classify/tests"]
+pythonpath = ["api/tests"]
 addopts = [
   "--cov=moneta_contracts",
   "--cov=moneta_ingest",
