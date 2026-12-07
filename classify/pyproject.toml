@@ -12,6 +12,7 @@ license = "MIT"
 dependencies = [
     "google-re2==1.1.20251105",
     "moneta-contracts",
+    "scikit-learn==1.8.0",
 ]
 
 [tool.uv.sources]
