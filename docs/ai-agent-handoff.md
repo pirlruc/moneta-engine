@@ -24,7 +24,8 @@
 | P1 T4 CRUD | Merged to `main` in pull request #6 (`9d9b43b`). |
 | P1 T5 OpenAPI | Merged to `main` in pull request #8 (`4753819`). |
 | P2 T1 | Merged to `main` in pull request #14 (`a43505c`). Sniff and one resource-limited process per file. An upload is not registered. |
-| P2 T2 | Description folding, the type table, the merchant key, and the row fingerprint. |
+| P2 T2 | Merged to `main` in pull request #15 (`da7e43d`). Description folding, the type table, the merchant key, and the row fingerprint. |
+| P2 T3 | Checking-account XLS and generic CSV. A balance gap is a warning on the statement. The upload is still not registered. |
 
 ## Commands
 
@@ -44,7 +45,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Layout
 
-`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. Classify is still docstring modules. Ingest sniffs an upload and runs a registered parser in a fresh process. Normalization folds a description, classifies it from a fixed prefix table, and builds a merchant key and a SHA-256 fingerprint. No parser is registered yet, so a recognized file is `layout_unrecognized`. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts; RE2 compilation belongs in classify. A merchant alias regex longer than 200 characters, or one `re` cannot compile, is skipped.
+`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. Classify is still docstring modules. Ingest sniffs an upload and runs a registered parser in a fresh process. `install()` registers the checking-account workbook parser for OLE2 bytes. CSV parsing takes a saved profile; the checking-account profile is one of those profiles. A balance that does not continue the previous balance is a `balance_mismatch` note, not a failed parse. Normalization folds a description, classifies it from a fixed prefix table, and builds a merchant key and a SHA-256 fingerprint. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts; RE2 compilation belongs in classify. A merchant alias regex longer than 200 characters, or one `re` cannot compile, is skipped.
 
 ## Known pitfalls
 
@@ -58,11 +59,12 @@ uv run alembic upgrade head && uv run alembic check
 - `scripts/export-openapi.py` writes `openapi.json` from the registered routes without opening a database. The diff workflow runs `scripts/openapi-diff.sh` from this repository. A missing script fails the job once the document exists on the base ref.
 - `Problem.code` is an open string in `openapi.json`. The web catalog check reads an error-code enum and currently matches an empty set.
 - The parse pool is one `forkserver` process per file. That process sets `RLIMIT_AS` to 512 MiB and `RLIMIT_CPU` to 30 seconds, and a timeout terminates it. `ParseError` carries a code, a row, and a column name, never cell text.
+- Workbook and CSV fixtures are built in the test process. A statement file is not committed. The data-file check requires `SYNTHETIC-FIXTURE` on any synthetic fixture that is committed. An account hint is part of the parse result and must not be written to a log.
 - `moneta_ingest.probe_calls` exists so a test parser can be unpickled in the child. Call those functions in-process as well: the child runs outside the coverage process. The quality job typechecks and documents the tests.
 
 ## Suggested next work
 
-1. Bankinter XLS and the generic CSV parser (P2 T3). Do not register an imported line without confirmation.
+1. Cetelem PDF (P2 T4). Build the sample in the test process. Do not commit a statement. Do not register an imported line without confirmation.
 2. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
 ## Recent history
@@ -80,6 +82,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #13 merged the login-shell handoff (`c6da5cf`).
 - Ingest accepts PDF, OLE2, xlsx, and delimited text by signature. Random bytes raise `ParseError` and nothing is written to the ledger.
 - Pull request #14 merged sniffing onto `main` (`a43505c`). Each file is parsed in its own process.
+- Pull request #15 merged description folding and fingerprints onto `main` (`da7e43d`).
 
 ## Auth notes
 

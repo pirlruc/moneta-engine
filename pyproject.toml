@@ -27,6 +27,7 @@ dev = [
   "pytest-cov>=6.0",
   "radon>=6.0.1",
   "ruff==0.15.12",
+  "xlwt==1.3.0",
 ]
 
 [tool.interrogate]
@@ -50,7 +51,7 @@ check_untyped_defs = true
 disallow_incomplete_defs = true
 disallow_untyped_defs = true
 explicit_package_bases = true
-mypy_path = ["contracts/src", "ingest/src", "classify/src", "api/src", "api/tests"]
+mypy_path = ["contracts/src", "ingest/src", "classify/src", "api/src", "api/tests", "typings"]
 namespace_packages = true
 no_implicit_optional = true
 plugins = ["pydantic.mypy"]
