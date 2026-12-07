@@ -63,7 +63,7 @@ warn_return_any = true
 warn_unused_configs = true
 
 [tool.pytest.ini_options]
-pythonpath = ["api/tests"]
+pythonpath = ["api/tests", "classify/tests"]
 addopts = [
   "--cov=moneta_contracts",
   "--cov=moneta_ingest",

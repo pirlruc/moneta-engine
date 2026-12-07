@@ -31,6 +31,7 @@
 | P3 T1 | Merged to `main` in pull request #21 (`6664ca0`). `allocate` splits a line into minor units that sum to the line. A template only proposes drafts. Nothing is registered. |
 | P3 T2 | Merged to `main` in pull request #23 (`2213a4d`). FX fee, refund, card settlement, and cash withdrawal are proposals. A proposal does not register either side. The cash mirror is created only when a person confirms. |
 | P3 T3a | Merged to `main` in pull request #25 (`6dd59e1`). `compile_regex` compiles a pattern with RE2. An invalid pattern is `invalid_regex` and keeps the caller's JSON Pointer. The match tree, actions, and limits were already in contracts. A rule never confirms a line. |
+| P3 T3b | `compile_ruleset` orders the active rules and `evaluate` returns a proposal. The first classify or split decides. Every matching tag rule adds its tags. The reference walk agrees on the failed pointers. A trace is present only when explain is requested. Nothing is registered. |
 
 ## Commands
 
@@ -50,14 +51,14 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Layout
 
-`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. History, the model, and the pipeline are still docstring modules. Ingest sniffs an upload and runs a registered parser in a fresh process. `install()` on the workbook module registers the checking-account parser for OLE2 bytes. `install()` on the card module registers the PDF parser. The legacy workbook reader is separate from that registry: it reads xlsx and xlsb by header labels and returns rows plus anomaly codes. CSV parsing takes a saved profile; the checking-account profile is one of those profiles. A balance that does not continue the previous balance is a `balance_mismatch` note, not a failed parse. A card statement keeps the printed amount signs and the printed totals. Normalization folds a description, classifies it from a fixed prefix table, and builds a merchant key and a SHA-256 fingerprint. `allocate` splits a proposal into minor units with exact fractions. A template application returns drafts and does not register a line. Linkers propose an FX-fee, refund, card-settlement, or cash-withdrawal relationship and copy a parent's split by ratio. They do not import ingest and they do not write a row. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts. `compile_regex` compiles with RE2, caps memory at 1 MiB, and searches without anchoring. An invalid pattern is `invalid_regex`. RE2's own log is off, so the pattern is not written to stderr. A merchant alias regex longer than 200 characters, or one `re` cannot compile, is skipped.
+`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. History, the model, and the pipeline are still docstring modules. Ingest sniffs an upload and runs a registered parser in a fresh process. `install()` on the workbook module registers the checking-account parser for OLE2 bytes. `install()` on the card module registers the PDF parser. The legacy workbook reader is separate from that registry: it reads xlsx and xlsb by header labels and returns rows plus anomaly codes. CSV parsing takes a saved profile; the checking-account profile is one of those profiles. A balance that does not continue the previous balance is a `balance_mismatch` note, not a failed parse. A card statement keeps the printed amount signs and the printed totals. Normalization folds a description, classifies it from a fixed prefix table, and builds a merchant key and a SHA-256 fingerprint. `allocate` splits a proposal into minor units with exact fractions. A template application returns drafts and does not register a line. Linkers propose an FX-fee, refund, card-settlement, or cash-withdrawal relationship and copy a parent's split by ratio. They do not import ingest and they do not write a row. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts. `compile_regex` compiles with RE2, caps memory at 1 MiB, and searches without anchoring. An invalid pattern is `invalid_regex`. RE2's own log is off, so the pattern is not written to stderr. A merchant alias regex longer than 200 characters, or one `re` cannot compile, is skipped. `fold_label` lives in contracts. Ingest re-exports it. `compile_ruleset` compiles the active rules in priority order, and `evaluate` proposes a category, a split template, or tags. It does not call `allocate` and it does not register a line. A trace is omitted unless the caller asks for an explanation.
 
 ## Known pitfalls
 
 - `scripts/check-submodule-pins.sh` reads `HEAD:path`. Stage the gitlinks before the first commit, or the index fallback applies only when `HEAD` does not exist.
 - Personal data files are rejected even when gitignored if they get force-added. The check reads `git ls-files`.
 - `ghcr.io/pirlruc/ci-lint` and `ghcr.io/pirlruc/ci-python` are private. This repository can pull them after the package grant. `.syft.yaml` excludes the `.devops` checkout from the app SBOM so the toolchain's `filelock` findings are not scored as this application's.
-- Radon maintainability is per file and the floor is 40. Keep the rule walker split across `rules.py`, `rule_text.py`, and `rule_numbers.py`. Keep ledger models split across `accounts`, `statement`, `transactions`, `import_rows`, `allocations`, `rule_tables`, `runs`, and `reporting`.
+- Radon maintainability is per file and the floor is 40. Keep the rule walker split across `rules.py`, `rule_text.py`, and `rule_numbers.py`. Keep the evaluator split across `rule_compile.py`, `rule_nodes.py`, `rule_reference.py`, and `rule_values.py`. Keep ledger models split across `accounts`, `statement`, `transactions`, `import_rows`, `allocations`, `rule_tables`, `runs`, and `reporting`.
 - The allocation-sum trigger is deferred, so it fires at commit. A host pytest uses `localhost:54329`; the CI container uses `host.docker.internal:54329`.
 - Ruff `D107` is ignored. Google style and pydoclint document `__init__` on the class.
 - CI branch coverage includes migrations and tests. Local pytest does not. Pylint cannot import `auth_support` unless `[tool.pylint.main] init-hook` appends `api/tests`.
@@ -72,7 +73,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. Compiled evaluator (P3 T3b): compile a ruleset, evaluate it in priority order, and check it against a reference interpreter. A rule pre-fills a proposal and never confirms a line.
+1. Pure lint and suggestion functions (P3 T3c). A suggestion pre-fills a proposal and does not register a line.
 2. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
 ## Recent history
@@ -101,6 +102,8 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #23 merged the linkers onto `main` (`2213a4d`). A proposal does not register either side. The cash mirror waits for confirmation.
 - Pull request #24 merged the linker handoff onto `main` (`e25348d`).
 - Pull request #25 merged RE2 pattern compilation onto `main` (`6dd59e1`). An invalid pattern is a contract error and is not written to the process log.
+- Pull request #26 merged the RE2 handoff onto `main` (`17bdf40`).
+- `compile_ruleset` evaluates active rules in priority order. The first classify or split decides, tag rules add tags, and the reference walk agrees. Nothing is registered.
 
 ## Auth notes
 
