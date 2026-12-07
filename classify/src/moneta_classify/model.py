@@ -20,6 +20,7 @@ class HeadScore:
 
     top: tuple[str, ...]
     confidence: Decimal
+    ranked: tuple[tuple[str, Decimal], ...] = ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -150,7 +151,8 @@ def _one(classes: list[str], probs: list[float]) -> HeadScore:
     """
     order = sorted(range(len(classes)), key=lambda index: (-probs[index], index))
     chosen = tuple(classes[index] for index in order[:3])
-    return HeadScore(chosen, _thousandths(probs[order[0]]))
+    ranked = tuple((classes[index], _thousandths(probs[index])) for index in order[:3])
+    return HeadScore(chosen, ranked[0][1], ranked)
 
 
 def _thousandths(probability: float) -> Decimal:
