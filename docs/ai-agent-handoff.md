@@ -14,7 +14,7 @@
 | Phase | State |
 | --- | --- |
 | P0 T1–T3 | Done. `main` is the default branch. Bootstrap is `22184a8`. |
-| P0 T4 | moneta-web not started |
+| P0 T4 | [moneta-web](https://github.com/pirlruc/moneta-web) skeleton is on `main`. First commit `dfec87a` (empty remote). That repo's pull request #2 merged the coverage fix (`4e532b7`). |
 | P1 T1 | Merged to `main` in pull request #2 (`69401e6`). |
 | P1 schema | Merged to `main` in pull request #3 (`73b2a1c`). |
 | P1 T3 auth | Merged to `main` in pull request #4 (`44d1f8f`). |
@@ -54,8 +54,9 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. Create `pirlruc/moneta-web` against the committed `openapi.json`.
-2. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
+1. Signed-in shell on [moneta-web](https://github.com/pirlruc/moneta-web) against the vendored OpenAPI document.
+2. Engine parsers after that shell. Do not register an imported line without confirmation.
+3. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
 ## Recent history
 
@@ -65,6 +66,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #4 merged sign-in onto `main` (`44d1f8f`). Sessions store HMAC-SHA256 digests. Login is the only mutation without a CSRF header. Lockout is in-process.
 - Pull request #6 merged the household and taxonomy routes onto `main` (`9d9b43b`). Lists are cursor pages. A subcategory merge rewrites references and deletes the source. Seeded category labels are checked for pt-PT and en.
 - Pull request #8 merged the OpenAPI export onto `main` (`4753819`). `scripts/export-openapi.py` writes `openapi.json`. The diff workflow treats a new document as new.
+- [moneta-web](https://github.com/pirlruc/moneta-web) pull request #2 merged the coverage fix onto its `main` (`4e532b7`). Node's lcov reporter needs `coverage/` to exist, and a bare `coverage/` gitignore hid `src/coverage`.
 
 ## Auth notes
 
