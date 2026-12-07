@@ -1473,6 +1473,72 @@
         }
       }
     },
+    "/api/v1/imports": {
+      "post": {
+        "summary": "Upload",
+        "description": "Stage one file. The ledger is unchanged.\n\nReturns:\n    The batch counts, or a problem response.",
+        "operationId": "upload_api_v1_imports_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports/{batch_id}:revert": {
+      "post": {
+        "summary": "Revert",
+        "description": "Discard the inbox rows and this batch's registered lines.\n\nReturns:\n    The reverted batch, or a refusal.",
+        "operationId": "revert_api_v1_imports__batch_id__revert_post",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Batch Id"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ready": {
       "get": {
         "summary": "Ready",
