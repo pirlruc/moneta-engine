@@ -51,7 +51,7 @@ check_untyped_defs = true
 disallow_incomplete_defs = true
 disallow_untyped_defs = true
 explicit_package_bases = true
-mypy_path = ["contracts/src", "ingest/src", "classify/src", "api/src", "api/tests"]
+mypy_path = ["contracts/src", "ingest/src", "classify/src", "api/src", "api/tests", "typings"]
 namespace_packages = true
 no_implicit_optional = true
 plugins = ["pydantic.mypy"]
@@ -60,10 +60,6 @@ show_error_codes = true
 strict = true
 warn_return_any = true
 warn_unused_configs = true
-
-[[tool.mypy.overrides]]
-module = ["xlrd", "xlwt", "workbooks", "profiles"]
-ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 pythonpath = ["api/tests"]

@@ -1,28 +1,37 @@
 """Rejected checking-account workbooks. No personal file is read."""
 
-import io
-
 import pytest
-import xlrd
-import xlwt
 
 from moneta_ingest.bankinter_xls import parse_bankinter_xls
 from moneta_ingest.errors import ParseError
-from workbooks import _one, _workbook
+from moneta_ingest.synthetic_books import _one, _serial, _untitled, _workbook
+
+
+def test_a_serial_that_is_not_a_date_is_rejected() -> None:
+    """A numeric date the library rejects is a bad date."""
+    data = _workbook([[-1, -1, "COMPRA LOJA TESTE", "", "-1,00", "EUR", "", "", ""]])
+    with pytest.raises(ParseError) as caught:
+        parse_bankinter_xls(data)
+    assert caught.value.column == "booking_date"
 
 
 def test_a_date_outside_the_range_is_rejected() -> None:
     """A serial before the accepted years is a bad date."""
-    serial = xlrd.xldate.xldate_from_date_tuple((1999, 1, 2), 0)
+    serial = _serial(1999, 1, 2)
     data = _workbook([[serial, serial, "COMPRA LOJA TESTE", "", "-1,00", "EUR", "", "", ""]])
     with pytest.raises(ParseError) as caught:
         parse_bankinter_xls(data)
     assert caught.value.column == "booking_date"
 
 
+def _not_a_day(*_args: object) -> object:
+    """Return a value that is not a calendar day."""
+    return object()
+
+
 def test_a_date_cell_must_convert(monkeypatch: pytest.MonkeyPatch) -> None:
     """A numeric date that does not become a day is rejected."""
-    monkeypatch.setattr(xlrd, "xldate_as_datetime", lambda *_args: object())
+    monkeypatch.setattr("moneta_ingest.workbook_io.xlrd.xldate_as_datetime", _not_a_day)
     data = _workbook([[1, 1, "COMPRA LOJA TESTE", "", "-1,00", "EUR", "", "", ""]])
     with pytest.raises(ParseError) as caught:
         parse_bankinter_xls(data)
@@ -41,7 +50,7 @@ def test_sheets_must_be_a_list(monkeypatch: pytest.MonkeyPatch) -> None:
             """Return a value that is not a sheet list."""
             return "nope"
 
-    monkeypatch.setattr(xlrd, "open_workbook", lambda **_kwargs: Book())
+    monkeypatch.setattr("moneta_ingest.workbook_io.xlrd.open_workbook", lambda **_kwargs: Book())
     with pytest.raises(ParseError) as caught:
         parse_bankinter_xls(b"not-a-workbook")
     assert caught.value.code == "layout_unrecognized"
@@ -66,11 +75,6 @@ def test_the_marker_and_the_titles_are_required() -> None:
     with pytest.raises(ParseError) as caught:
         parse_bankinter_xls(_workbook([], marker="Other"))
     assert caught.value.code == "layout_unrecognized"
-    book = xlwt.Workbook()
-    sheet = book.add_sheet("Movimentos")
-    sheet.write(1, 0, "Bankinter")
-    buffer = io.BytesIO()
-    book.save(buffer)
     with pytest.raises(ParseError) as missing:
-        parse_bankinter_xls(buffer.getvalue())
+        parse_bankinter_xls(_untitled())
     assert missing.value.code == "layout_unrecognized"

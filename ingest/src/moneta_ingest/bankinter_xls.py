@@ -2,12 +2,9 @@
 
 import re
 import unicodedata
-import zipfile
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Protocol, runtime_checkable
-
-import xlrd
 
 from moneta_contracts.statements import ParsedLine, ParsedStatement
 from moneta_ingest.amounts import (
@@ -22,6 +19,12 @@ from moneta_ingest.days import parse_day
 from moneta_ingest.errors import ParseError
 from moneta_ingest.registry import register
 from moneta_ingest.sniff import FileKind
+from moneta_ingest.workbook_io import excel_day, read_workbook
+
+_CELL_EMPTY = 0
+_CELL_NUMBER = 2
+_CELL_DATE = 3
+_CELL_BLANK = 6
 
 _CANON = (
     "Data Movimento",
@@ -111,16 +114,12 @@ def _open(data: bytes) -> tuple[_Sheet, int]:
     Raises:
         ParseError: The bytes are not a workbook or no sheet matches.
     """
-    try:
-        book = xlrd.open_workbook(file_contents=data)
-    except (xlrd.XLRDError, TypeError, OSError, zipfile.BadZipFile):
-        raise ParseError("layout_unrecognized") from None
-    mode = getattr(book, "datemode", None)
-    sheets = getattr(book, "sheets", None)
-    if not isinstance(mode, int) or not callable(sheets):
+    opened = read_workbook(data)
+    if opened is None:
         raise ParseError("layout_unrecognized")
-    found = sheets()
-    if not isinstance(found, list):
+    mode = opened.datemode
+    found = opened.sheets()
+    if not isinstance(mode, int) or not isinstance(found, list):
         raise ParseError("layout_unrecognized")
     for item in found:
         if isinstance(item, _Sheet) and _marker(item):
@@ -236,9 +235,9 @@ def _blank(sheet: _Sheet, row: int, col: int) -> bool:
         True when the cell is empty. A number is a date serial, not an end.
     """
     kind = sheet.cell_type(row, col)
-    if kind in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
+    if kind in (_CELL_EMPTY, _CELL_BLANK):
         return True
-    if kind in (xlrd.XL_CELL_NUMBER, xlrd.XL_CELL_DATE):
+    if kind in (_CELL_NUMBER, _CELL_DATE):
         return False
     return _text(sheet, row, col) == ""
 
@@ -275,7 +274,7 @@ def _day(sheet: _Sheet, row: int, col: int, datemode: int, column: str) -> date:
     """
     try:
         return _day_value(sheet, row, col, datemode)
-    except (ValueError, xlrd.XLDateError):
+    except ValueError:
         raise ParseError("bad_date", row + 1, column) from None
 
 
@@ -289,13 +288,11 @@ def _day_value(sheet: _Sheet, row: int, col: int, datemode: int) -> date:
         ValueError: The cell is empty or not a supported date.
     """
     kind = sheet.cell_type(row, col)
-    if kind in (xlrd.XL_CELL_DATE, xlrd.XL_CELL_NUMBER):
-        converted = xlrd.xldate_as_datetime(sheet.cell_value(row, col), datemode)
-        if not isinstance(converted, datetime):
+    if kind in (_CELL_DATE, _CELL_NUMBER):
+        converted = excel_day(sheet.cell_value(row, col), datemode)
+        if converted is None or not 2000 <= converted.year <= 2100:
             raise ValueError("date")
-        if not 2000 <= converted.year <= 2100:
-            raise ValueError("date")
-        return converted.date()
+        return converted
     return parse_day(_text(sheet, row, col), _DAY)
 
 
@@ -387,9 +384,9 @@ def _minor_value(sheet: _Sheet, row: int, col: int) -> int | None:
         The minor units, or None when the cell is empty.
     """
     kind = sheet.cell_type(row, col)
-    if kind in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
+    if kind in (_CELL_EMPTY, _CELL_BLANK):
         return None
-    if kind == xlrd.XL_CELL_NUMBER:
+    if kind == _CELL_NUMBER:
         return minor_from_number(sheet.cell_value(row, col))
     text = _text(sheet, row, col)
     if text == "":

@@ -2,7 +2,7 @@
 
 from moneta_contracts.statements import CsvProfile
 from moneta_ingest.generic_csv import bankinter_csv_profile, parse_bankinter_csv, parse_csv
-from profiles import european
+from moneta_ingest.sample_profiles import european
 
 _HEADER = "Data Movimento;Data Valor;Descrição;Transacção;Montante;Moeda;Saldo;Taxa Câmbio\n"
 _ROWS = (
@@ -85,3 +85,14 @@ def test_cp1252_text_is_decoded() -> None:
     body = b"Booking;Value;Text;Amount\n02-01-2024;02-01-2024;LOJA " + bytes((0x80,)) + b";-1,00\n"
     line = parse_csv(body, profile).lines[0]
     assert "€" in line.description
+
+
+def test_the_default_profile_uses_a_comma_decimal() -> None:
+    """A profile without overrides keeps the comma decimal mark."""
+    profile = european({
+        "booking_date": "Booking",
+        "value_date": "Value",
+        "description": "Text",
+        "amount": "Amount",
+    })
+    assert profile.decimal_separator == ","

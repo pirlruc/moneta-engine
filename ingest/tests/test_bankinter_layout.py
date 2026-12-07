@@ -1,11 +1,10 @@
 """More rejected checking-account cells. No personal file is read."""
 
 import pytest
-import xlrd
 
 from moneta_ingest.bankinter_xls import parse_bankinter_xls
 from moneta_ingest.errors import ParseError
-from workbooks import _one, _workbook
+from moneta_ingest.synthetic_books import _one, _workbook
 
 
 def test_an_unreadable_book_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -20,7 +19,7 @@ def test_an_unreadable_book_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None
             """Return no sheets."""
             return []
 
-    monkeypatch.setattr(xlrd, "open_workbook", lambda **_kwargs: Book())
+    monkeypatch.setattr("moneta_ingest.workbook_io.xlrd.open_workbook", lambda **_kwargs: Book())
     with pytest.raises(ParseError) as caught:
         parse_bankinter_xls(b"not-a-workbook")
     assert caught.value.code == "layout_unrecognized"
@@ -60,3 +59,35 @@ def test_amount_currency_and_original_cells() -> None:
     with pytest.raises(ParseError) as original_error:
         parse_bankinter_xls(_one("-1,00", original="nope"))
     assert original_error.value.column == "original_amount"
+
+
+def _not_a_workbook() -> object:
+    """Return a value that is not a workbook."""
+    return object()
+
+
+def test_a_writer_must_return_a_workbook(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A writer that is not a workbook cannot build the fixture."""
+    monkeypatch.setattr("moneta_ingest.synthetic_books.new_workbook", _not_a_workbook)
+    with pytest.raises(RuntimeError):
+        _workbook([])
+
+
+def test_a_writer_must_return_a_sheet(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A workbook that adds no sheet cannot build the fixture."""
+
+    class Book:
+        """A stand-in that adds a value that is not a sheet."""
+
+        def add_sheet(self, name: str) -> object:
+            """Return a value that cannot store cells."""
+            _ = name
+            return object()
+
+        def save(self, target: object) -> None:
+            """Ignore the destination."""
+            _ = target
+
+    monkeypatch.setattr("moneta_ingest.synthetic_books.new_workbook", Book)
+    with pytest.raises(RuntimeError):
+        _workbook([])

@@ -1,4 +1,4 @@
-"""Small CSV profiles shared by the parser tests."""
+"""CSV profiles shared by parser tests."""
 
 from moneta_contracts.statements import CsvProfile
 

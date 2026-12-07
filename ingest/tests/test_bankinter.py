@@ -3,14 +3,13 @@
 from decimal import Decimal
 
 import pytest
-import xlrd
 from hypothesis import given
 from hypothesis import strategies as st
 
 from moneta_ingest.bankinter_xls import install, parse_bankinter_xls
 from moneta_ingest.errors import ParseError
+from moneta_ingest.synthetic_books import _sample, _serial, _workbook
 from moneta_ingest.upload import read_upload
-from workbooks import _sample, _workbook
 
 
 def test_workbook_reads_the_movements() -> None:
@@ -44,7 +43,7 @@ def test_a_balance_gap_is_a_warning() -> None:
 
 def test_a_number_cell_is_a_date_serial() -> None:
     """A numeric date and a numeric amount are accepted."""
-    serial = xlrd.xldate.xldate_from_date_tuple((2024, 1, 2), 0)
+    serial = _serial(2024, 1, 2)
     data = _workbook([[serial, serial, "COMPRA LOJA TESTE", "", -1.5, "EUR", "", "", ""]])
     line = parse_bankinter_xls(data).lines[0]
     assert line.booking_date.isoformat() == "2024-01-02"

@@ -4,7 +4,7 @@ import pytest
 
 from moneta_ingest.errors import ParseError
 from moneta_ingest.generic_csv import bankinter_csv_profile, parse_csv
-from profiles import european
+from moneta_ingest.sample_profiles import european
 
 _HEADER = "Data Movimento;Data Valor;Descrição;Transacção;Montante;Moeda;Saldo;Taxa Câmbio\n"
 
