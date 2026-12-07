@@ -33,7 +33,7 @@
 | P3 T3a | Merged to `main` in pull request #25 (`6dd59e1`). `compile_regex` compiles a pattern with RE2. An invalid pattern is `invalid_regex` and keeps the caller's JSON Pointer. The match tree, actions, and limits were already in contracts. A rule never confirms a line. |
 | P3 T3b | Merged to `main` in pull request #27 (`6ca72ac`). `compile_ruleset` orders the active rules and `evaluate` returns a proposal. The first classify or split decides. Every matching tag rule adds its tags. The reference walk agrees on the failed pointers. A trace is present only when explain is requested. Nothing is registered. |
 | P3 T3c | Merged to `main` in pull request #29 (`85962fd`). `lint_rules` and `suggest_rules` read confirmed lines the caller supplies. Findings are unreachable, conflict, never-matched after 30 days, a one-fifth override rate from five hits, an archived code, and a match of more than 10 percent. A suggestion needs five lines in the window and a 95 percent share, and it is skipped when a rule already decides the merchant or the person dismissed or snoozed it. Nothing is registered. |
-| P3 T4 | `match_history` proposes a label or a stable split when three lines of the same merchant and sign share it at 80 percent. `train_model` fits two logistic-regression heads in memory and does not pickle them. `evaluate_samples` holds out the last six months and keeps the high-confidence threshold at or above 0.85. A proposal does not register a line. |
+| P3 T4 | Merged to `main` in pull request #31 (`2895848`). `match_history` proposes a label or a stable split when three lines of the same merchant and sign share it at 80 percent. `train_model` fits two logistic-regression heads in memory and does not pickle them. `evaluate_samples` holds out the last six months and keeps the high-confidence threshold at or above 0.85. A proposal does not register a line. |
 
 ## Commands
 
@@ -110,7 +110,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #28 merged the evaluator handoff onto `main` (`f14a3d8`).
 - Pull request #29 merged rule lint and suggestions onto `main` (`85962fd`). A suggestion does not create a rule, and nothing is registered.
 - Pull request #30 merged the lint handoff onto `main` (`9f08ef6`).
-- History matching and the in-memory model propose a label or a split. The high-confidence threshold stays at or above 0.85. Nothing is registered.
+- Pull request #31 merged history matching and the in-memory model onto `main` (`2895848`). The high-confidence threshold stays at or above 0.85. Nothing is registered.
 
 ## Auth notes
 
