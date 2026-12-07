@@ -30,7 +30,7 @@
 | P2 T5 | Merged to `main` in pull request #19 (`8bc6f5f`). Legacy workbook reader. Tables are found by header labels. An anomaly is a code and a row number. Nothing is registered. |
 | P3 T1 | Merged to `main` in pull request #21 (`6664ca0`). `allocate` splits a line into minor units that sum to the line. A template only proposes drafts. Nothing is registered. |
 | P3 T2 | Merged to `main` in pull request #23 (`2213a4d`). FX fee, refund, card settlement, and cash withdrawal are proposals. A proposal does not register either side. The cash mirror is created only when a person confirms. |
-| P3 T3a | `compile_regex` compiles a pattern with RE2. An invalid pattern is `invalid_regex` and keeps the caller's JSON Pointer. The match tree, actions, and limits were already in contracts. A rule never confirms a line. |
+| P3 T3a | Merged to `main` in pull request #25 (`6dd59e1`). `compile_regex` compiles a pattern with RE2. An invalid pattern is `invalid_regex` and keeps the caller's JSON Pointer. The match tree, actions, and limits were already in contracts. A rule never confirms a line. |
 
 ## Commands
 
@@ -100,7 +100,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #22 merged the allocation handoff onto `main` (`5472845`).
 - Pull request #23 merged the linkers onto `main` (`2213a4d`). A proposal does not register either side. The cash mirror waits for confirmation.
 - Pull request #24 merged the linker handoff onto `main` (`e25348d`).
-- RE2 compiles a rule pattern. An invalid pattern is a contract error and is not written to the process log.
+- Pull request #25 merged RE2 pattern compilation onto `main` (`6dd59e1`). An invalid pattern is a contract error and is not written to the process log.
 
 ## Auth notes
 
