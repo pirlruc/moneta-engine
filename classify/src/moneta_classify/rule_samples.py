@@ -34,17 +34,23 @@ def group(leaves: tuple[tuple[str, str, object], ...]) -> dict[str, object]:
     return {"all": found}
 
 
-def sample_line(description: str, amount: int = -100, currency: str | None = None) -> RuleLine:
+def sample_line(
+    description: str,
+    amount: int = -100,
+    currency: str | None = None,
+    merchant: str = "LOJA TESTE",
+    when: date = date(2024, 1, 15),
+) -> RuleLine:
     """Build a synthetic line.
 
     Returns:
         The line.
     """
     return RuleLine(
-        LineText(description, "LOJA TESTE"),
+        LineText(description, merchant),
         LineAccount(ACCOUNT, "checking", "purchase"),
         "debit",
         amount,
         currency,
-        date(2024, 1, 15),
+        when,
     )
