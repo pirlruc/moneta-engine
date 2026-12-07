@@ -23,7 +23,8 @@
 | P1 T3 auth | Merged to `main` in pull request #4 (`44d1f8f`). |
 | P1 T4 CRUD | Merged to `main` in pull request #6 (`9d9b43b`). |
 | P1 T5 OpenAPI | Merged to `main` in pull request #8 (`4753819`). |
-| P2 T1 | Sniff, one resource-limited process per file, and `ParseError`. An upload is not registered. |
+| P2 T1 | Merged to `main` in pull request #14 (`a43505c`). Sniff and one resource-limited process per file. An upload is not registered. |
+| P2 T2 | Description folding, the type table, the merchant key, and the row fingerprint. |
 
 ## Commands
 
@@ -43,7 +44,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Layout
 
-`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. Classify is still docstring modules. Ingest sniffs an upload and runs a registered parser in a fresh process. No parser is registered yet, so a recognized file is `layout_unrecognized`. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts; RE2 compilation belongs in classify.
+`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. Classify is still docstring modules. Ingest sniffs an upload and runs a registered parser in a fresh process. Normalization folds a description, classifies it from a fixed prefix table, and builds a merchant key and a SHA-256 fingerprint. No parser is registered yet, so a recognized file is `layout_unrecognized`. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts; RE2 compilation belongs in classify. A merchant alias regex longer than 200 characters, or one `re` cannot compile, is skipped.
 
 ## Known pitfalls
 
@@ -61,7 +62,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. Normalization and fingerprint (P2 T2), then the Bankinter and CSV parsers (P2 T3). Do not register an imported line without confirmation.
+1. Bankinter XLS and the generic CSV parser (P2 T3). Do not register an imported line without confirmation.
 2. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
 ## Recent history
@@ -78,6 +79,7 @@ uv run alembic upgrade head && uv run alembic check
 - [moneta-web](https://github.com/pirlruc/moneta-web) pull request #5 merged the login shell (`30f2e99`). Sign-in keeps invalid credentials and lockout on the form, then opens `/dashboard` in the server locale.
 - Pull request #13 merged the login-shell handoff (`c6da5cf`).
 - Ingest accepts PDF, OLE2, xlsx, and delimited text by signature. Random bytes raise `ParseError` and nothing is written to the ledger.
+- Pull request #14 merged sniffing onto `main` (`a43505c`). Each file is parsed in its own process.
 
 ## Auth notes
 
