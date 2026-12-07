@@ -26,7 +26,7 @@
 | P2 T1 | Merged to `main` in pull request #14 (`a43505c`). Sniff and one resource-limited process per file. An upload is not registered. |
 | P2 T2 | Merged to `main` in pull request #15 (`da7e43d`). Description folding, the type table, the merchant key, and the row fingerprint. |
 | P2 T3 | Merged to `main` in pull request #16 (`733d858`). Checking-account XLS and generic CSV. A balance gap is a warning. The upload is not registered. |
-| P2 T4 | Card-statement PDF on this branch. Words are positioned from the page, totals stay on the statement, and the upload is not registered. |
+| P2 T4 | Merged to `main` in pull request #17 (`764f5b2`). Card-statement PDF. Printed totals stay on the statement. The upload is not registered. |
 
 ## Commands
 
@@ -86,6 +86,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #14 merged sniffing onto `main` (`a43505c`). Each file is parsed in its own process.
 - Pull request #15 merged description folding and fingerprints onto `main` (`da7e43d`).
 - Pull request #16 merged the checking-account workbook and CSV parsers onto `main` (`733d858`). A balance gap is a warning.
+- Pull request #17 merged the card-statement PDF parser onto `main` (`764f5b2`). Fixtures are drawn in the test process.
 
 ## Auth notes
 
