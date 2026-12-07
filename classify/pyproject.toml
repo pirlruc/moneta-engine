@@ -9,7 +9,10 @@ description = "Rules, history, and the classifier. Decisions in, no database."
 requires-python = ">=3.13"
 authors = [{name = "pirlruc"}]
 license = "MIT"
-dependencies = ["moneta-contracts"]
+dependencies = [
+    "google-re2==1.1.20251105",
+    "moneta-contracts",
+]
 
 [tool.uv.sources]
 moneta-contracts = {workspace = true}
