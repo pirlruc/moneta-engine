@@ -17,6 +17,7 @@
 | P0 T4 | [moneta-web](https://github.com/pirlruc/moneta-web) skeleton is on `main`. First commit `dfec87a` (empty remote). That repo's pull request #2 merged the coverage fix (`4e532b7`). |
 | P7 T2 | That repo's pull request #3 merged the typed client (`8004f0b`). Money parse round-trips in pt-PT and en. Pagination stops on a repeated cursor. |
 | P7 T3a | That repo's pull request #4 merged catalog checks and the pre-login locale (`94753ef`). |
+| P7 T3b | That repo's pull request #5 merged the login shell (`30f2e99`). |
 | P1 T1 | Merged to `main` in pull request #2 (`69401e6`). |
 | P1 schema | Merged to `main` in pull request #3 (`73b2a1c`). |
 | P1 T3 auth | Merged to `main` in pull request #4 (`44d1f8f`). |
@@ -57,8 +58,8 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. Login shell, theme, and language menu on [moneta-web](https://github.com/pirlruc/moneta-web) (P7 T3b).
-2. Engine parsers after that shell. Do not register an imported line without confirmation.
+1. Import wizard on [moneta-web](https://github.com/pirlruc/moneta-web) (P7 T4).
+2. Engine parsers. Do not register an imported line without confirmation.
 3. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
 ## Recent history
@@ -72,6 +73,7 @@ uv run alembic upgrade head && uv run alembic check
 - [moneta-web](https://github.com/pirlruc/moneta-web) pull request #2 merged the coverage fix onto its `main` (`4e532b7`). Node's lcov reporter needs `coverage/` to exist, and a bare `coverage/` gitignore hid `src/coverage`.
 - [moneta-web](https://github.com/pirlruc/moneta-web) pull request #3 merged the typed client (`8004f0b`). Login is the only mutation that omits `X-CSRF-Token`.
 - [moneta-web](https://github.com/pirlruc/moneta-web) pull request #4 merged catalog checks and the pre-login locale (`94753ef`).
+- [moneta-web](https://github.com/pirlruc/moneta-web) pull request #5 merged the login shell (`30f2e99`). Sign-in keeps invalid credentials and lockout on the form, then opens `/dashboard` in the server locale.
 
 ## Auth notes
 
