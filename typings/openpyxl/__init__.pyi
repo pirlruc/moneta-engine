@@ -1,6 +1,6 @@
 """Types for the xlsx reader and the synthetic writer."""
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from typing import BinaryIO
 
 class Workbook:
@@ -23,10 +23,10 @@ class Worksheet:
 
     title: str
 
-    def iter_rows(self, values_only: bool = ...) -> Iterator[tuple[object, ...]]:
+    def iter_rows(self, values_only: bool = False) -> Iterator[tuple[object, ...]]:
         """Yield rows of values."""
 
-    def cell(self, row: int, column: int, value: object = ...) -> Cell:
+    def cell(self, row: int, column: int, value: object | None = None) -> Cell:
         """Write one cell."""
 
 class Cell:
@@ -37,7 +37,7 @@ class Cell:
 def load_workbook(
     filename: BinaryIO,
     *,
-    read_only: bool = ...,
-    data_only: bool = ...,
+    read_only: bool = False,
+    data_only: bool = False,
 ) -> Workbook:
     """Open a workbook from bytes."""

@@ -52,6 +52,24 @@ def shifted_conta() -> bytes:
     return render((("Conta", conta_titles(), (row,)),), start_column=2)
 
 
+def scope_edges() -> bytes:
+    """Return a scope sheet with a long label, a bad date, and a trailing blank.
+
+    Returns:
+        The xlsx bytes.
+    """
+    long_label = "A" * 501
+    rows = (
+        (long_label, "01-01-2024"),
+        ("Conjunta", "01-01-1999"),
+        ("Conjunta", "01-01-2024"),
+        ("Isolada - A", "02-01-2024"),
+        (None, None),
+        ("Depois", "03-01-2024"),
+    )
+    return render((("Ajuda", ajuda_titles(), rows),))
+
+
 def prose_workbook() -> bytes:
     """Return a workbook whose cells are not a legacy table.
 

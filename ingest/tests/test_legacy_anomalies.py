@@ -48,6 +48,50 @@ def test_a_broken_xlsx_is_rejected() -> None:
     assert _read(_zip("xl/workbook.xml", b"<x")).code == "layout_unrecognized"
 
 
+def test_an_oversized_workbook_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A workbook over the byte cap fails closed."""
+    monkeypatch.setattr("moneta_ingest.legacy_grid._MAX_BYTES", 1)
+    assert _read(sample_workbook()).code == "too_large"
+
+
+def test_a_sheet_over_the_row_cap_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sheet over the row cap fails closed."""
+    monkeypatch.setattr("moneta_ingest.legacy_grid._MAX_ROWS", 2)
+    assert _read(sample_workbook()).code == "too_large"
+
+
+def test_a_zip_without_a_workbook_is_rejected() -> None:
+    """A zip that is neither xlsx nor xlsb fails closed."""
+    assert _read(_zip("xl/other.xml", b"<x")).code == "layout_unrecognized"
+
+
+def test_a_binary_sheet_error_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A binary sheet that cannot be opened fails closed."""
+
+    def _open(_name: object) -> _Broken:
+        """Return a book whose only sheet is missing.
+
+        Returns:
+            The book.
+        """
+        return _Broken()
+
+    monkeypatch.setattr("moneta_ingest.legacy_grid.pyxlsb.open_workbook", _open)
+    assert _read(_zip("xl/workbook.bin", b"")).code == "layout_unrecognized"
+
+
+def test_the_error_helper_rejects_a_valid_workbook() -> None:
+    """The helper raises when parsing succeeds."""
+    with pytest.raises(AssertionError):
+        _read(sample_workbook())
+
+
+def test_an_unknown_binary_sheet_is_absent() -> None:
+    """The stand-in book only opens the bank sheet."""
+    with pytest.raises(KeyError):
+        _Book().get_sheet("Outro")
+
+
 def test_binary_rows_use_the_same_tables(monkeypatch: pytest.MonkeyPatch) -> None:
     """A binary workbook is read through the same header search."""
 
@@ -98,6 +142,23 @@ def _zip(name: str, payload: bytes) -> bytes:
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr(name, payload)
     return buffer.getvalue()
+
+
+class _Broken:
+    """A binary workbook whose sheet cannot be opened."""
+
+    sheets = ["Nope"]
+
+    def get_sheet(self, idx: str) -> object:
+        """Refuse every sheet.
+
+        Raises:
+            KeyError: The sheet is not available.
+        """
+        raise KeyError(idx)
+
+    def close(self) -> None:
+        """Release nothing."""
 
 
 class _Book:
