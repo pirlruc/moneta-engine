@@ -27,7 +27,7 @@
 | P2 T2 | Merged to `main` in pull request #15 (`da7e43d`). Description folding, the type table, the merchant key, and the row fingerprint. |
 | P2 T3 | Merged to `main` in pull request #16 (`733d858`). Checking-account XLS and generic CSV. A balance gap is a warning. The upload is not registered. |
 | P2 T4 | Merged to `main` in pull request #17 (`764f5b2`). Card-statement PDF. Printed totals stay on the statement. The upload is not registered. |
-| P2 T5 | Legacy workbook reader. Tables are found by header labels. An anomaly is a code and a row number. This reader is not the upload registry, and nothing is registered. |
+| P2 T5 | Merged to `main` in pull request #19 (`8bc6f5f`). Legacy workbook reader. Tables are found by header labels. An anomaly is a code and a row number. Nothing is registered. |
 
 ## Commands
 
@@ -90,7 +90,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #16 merged the checking-account workbook and CSV parsers onto `main` (`733d858`). A balance gap is a warning.
 - Pull request #17 merged the card-statement PDF parser onto `main` (`764f5b2`). Fixtures are drawn in the test process.
 - Pull request #18 merged the card-parser handoff onto `main` (`961def7`).
-- The legacy workbook reader finds tables by header labels. A bad cell is an anomaly code. Nothing is registered.
+- Pull request #19 merged the legacy workbook reader onto `main` (`8bc6f5f`). A bad cell is an anomaly code. Nothing is registered.
 
 ## Auth notes
 
