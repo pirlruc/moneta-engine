@@ -23,6 +23,7 @@
 | P1 T3 auth | Merged to `main` in pull request #4 (`44d1f8f`). |
 | P1 T4 CRUD | Merged to `main` in pull request #6 (`9d9b43b`). |
 | P1 T5 OpenAPI | Merged to `main` in pull request #8 (`4753819`). |
+| P2 T1 | Sniff, the resource-limited parse pool, and `ParseError`. An upload is not registered. |
 
 ## Commands
 
@@ -42,7 +43,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Layout
 
-`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. Ingest and classify are still docstring modules. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts; RE2 compilation belongs in classify.
+`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. Classify is still docstring modules. Ingest sniffs an upload and runs a registered parser in a process pool. No parser is registered yet, so a recognized file is `layout_unrecognized`. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts; RE2 compilation belongs in classify.
 
 ## Known pitfalls
 
@@ -55,12 +56,13 @@ uv run alembic upgrade head && uv run alembic check
 - CI branch coverage includes migrations and tests. Local pytest does not. Pylint cannot import `auth_support` unless `[tool.pylint.main] init-hook` appends `api/tests`.
 - `scripts/export-openapi.py` writes `openapi.json` from the registered routes without opening a database. The diff workflow runs `scripts/openapi-diff.sh` from this repository. A missing script fails the job once the document exists on the base ref.
 - `Problem.code` is an open string in `openapi.json`. The web catalog check reads an error-code enum and currently matches an empty set.
+- The parse pool is a `forkserver` executor. Workers set `RLIMIT_AS` to 512 MiB and `RLIMIT_CPU` to 30 seconds. A timeout or a worker crash replaces the pool. `ParseError` carries a code, a row, and a column name, never cell text.
+- Sandbox tests submit callables from `ingest/tests/probe_calls.py`. That directory is on `sys.path` so the worker can import them. Do not move those callables into `src` or coverage will miss the lines that run only in the child.
 
 ## Suggested next work
 
-1. Import wizard on [moneta-web](https://github.com/pirlruc/moneta-web) (P7 T4).
-2. Engine parsers. Do not register an imported line without confirmation.
-3. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
+1. Normalization and fingerprint (P2 T2), then the Bankinter and CSV parsers (P2 T3). Do not register an imported line without confirmation.
+2. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
 ## Recent history
 
@@ -74,6 +76,8 @@ uv run alembic upgrade head && uv run alembic check
 - [moneta-web](https://github.com/pirlruc/moneta-web) pull request #3 merged the typed client (`8004f0b`). Login is the only mutation that omits `X-CSRF-Token`.
 - [moneta-web](https://github.com/pirlruc/moneta-web) pull request #4 merged catalog checks and the pre-login locale (`94753ef`).
 - [moneta-web](https://github.com/pirlruc/moneta-web) pull request #5 merged the login shell (`30f2e99`). Sign-in keeps invalid credentials and lockout on the form, then opens `/dashboard` in the server locale.
+- Pull request #13 merged the login-shell handoff (`c6da5cf`).
+- Ingest accepts PDF, OLE2, xlsx, and delimited text by signature. Random bytes raise `ParseError` and nothing is written to the ledger.
 
 ## Auth notes
 
