@@ -53,6 +53,23 @@ def _zip_kind(data: bytes) -> FileKind:
 
 
 def _zip_names(data: bytes) -> set[str]:
+    """List entries of an upload zip.
+
+    Returns:
+        The entry names.
+    """
+    return entry_names(data, max_members=MAX_ZIP_MEMBERS, max_uncompressed=MAX_UNCOMPRESSED)
+
+
+def entry_names(data: bytes, *, max_members: int, max_uncompressed: int) -> set[str]:
+    """List zip entries inside a size budget.
+
+    Returns:
+        The entry names.
+
+    Raises:
+        ParseError: The bytes are not a zip, or the archive is too large.
+    """
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
     except (zipfile.BadZipFile, EOFError, OSError):
@@ -60,8 +77,8 @@ def _zip_names(data: bytes) -> set[str]:
     with archive:
         return member_names(
             archive.infolist(),
-            max_members=MAX_ZIP_MEMBERS,
-            max_uncompressed=MAX_UNCOMPRESSED,
+            max_members=max_members,
+            max_uncompressed=max_uncompressed,
         )
 
 

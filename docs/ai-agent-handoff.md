@@ -27,6 +27,7 @@
 | P2 T2 | Merged to `main` in pull request #15 (`da7e43d`). Description folding, the type table, the merchant key, and the row fingerprint. |
 | P2 T3 | Merged to `main` in pull request #16 (`733d858`). Checking-account XLS and generic CSV. A balance gap is a warning. The upload is not registered. |
 | P2 T4 | Merged to `main` in pull request #17 (`764f5b2`). Card-statement PDF. Printed totals stay on the statement. The upload is not registered. |
+| P2 T5 | Legacy workbook reader. Tables are found by header labels. An anomaly is a code and a row number. This reader is not the upload registry, and nothing is registered. |
 
 ## Commands
 
@@ -46,7 +47,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Layout
 
-`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. Classify is still docstring modules. Ingest sniffs an upload and runs a registered parser in a fresh process. `install()` on the workbook module registers the checking-account parser for OLE2 bytes. `install()` on the card module registers the PDF parser. CSV parsing takes a saved profile; the checking-account profile is one of those profiles. A balance that does not continue the previous balance is a `balance_mismatch` note, not a failed parse. A card statement keeps the printed amount signs and the printed totals. Normalization folds a description, classifies it from a fixed prefix table, and builds a merchant key and a SHA-256 fingerprint. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts; RE2 compilation belongs in classify. A merchant alias regex longer than 200 characters, or one `re` cannot compile, is skipped.
+`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. Classify is still docstring modules. Ingest sniffs an upload and runs a registered parser in a fresh process. `install()` on the workbook module registers the checking-account parser for OLE2 bytes. `install()` on the card module registers the PDF parser. The legacy workbook reader is separate from that registry: it reads xlsx and xlsb by header labels and returns rows plus anomaly codes. CSV parsing takes a saved profile; the checking-account profile is one of those profiles. A balance that does not continue the previous balance is a `balance_mismatch` note, not a failed parse. A card statement keeps the printed amount signs and the printed totals. Normalization folds a description, classifies it from a fixed prefix table, and builds a merchant key and a SHA-256 fingerprint. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts; RE2 compilation belongs in classify. A merchant alias regex longer than 200 characters, or one `re` cannot compile, is skipped.
 
 ## Known pitfalls
 
@@ -61,12 +62,13 @@ uv run alembic upgrade head && uv run alembic check
 - `Problem.code` is an open string in `openapi.json`. The web catalog check reads an error-code enum and currently matches an empty set.
 - The parse pool is one `forkserver` process per file. That process sets `RLIMIT_AS` to 512 MiB and `RLIMIT_CPU` to 30 seconds, and a timeout terminates it. `ParseError` carries a code, a row, and a column name, never cell text.
 - Workbook, CSV, and PDF fixtures are built in the test process. A statement file is not committed. The data-file check requires `SYNTHETIC-FIXTURE` on any synthetic fixture that is committed. An account hint is part of the parse result and must not be written to a log.
+- The legacy reader locates a table by a contiguous header, not by a sheet name. Header labels are the contract. An anomaly records the table, the spreadsheet row, and a code (`bad_date`, `bad_amount`, `incomplete`). It does not record cell text. The xlsb success path is exercised with a stand-in book.
 - `python -m moneta_ingest <path>` prints word positions for a local PDF and writes nothing. Its output stays on the terminal.
 - `moneta_ingest.probe_calls` exists so a test parser can be unpickled in the child. Call those functions in-process as well: the child runs outside the coverage process. The quality job typechecks and documents the tests.
 
 ## Suggested next work
 
-1. Legacy workbook reader (P2 T5). Build the xlsx sample in the test process. Do not commit a statement. Do not register an imported line without confirmation.
+1. Allocate and templates (P3 T1). The allocation sum stays equal to the transaction amount. Do not register an imported line without confirmation.
 2. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
 ## Recent history
@@ -87,6 +89,8 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #15 merged description folding and fingerprints onto `main` (`da7e43d`).
 - Pull request #16 merged the checking-account workbook and CSV parsers onto `main` (`733d858`). A balance gap is a warning.
 - Pull request #17 merged the card-statement PDF parser onto `main` (`764f5b2`). Fixtures are drawn in the test process.
+- Pull request #18 merged the card-parser handoff onto `main` (`961def7`).
+- The legacy workbook reader finds tables by header labels. A bad cell is an anomaly code. Nothing is registered.
 
 ## Auth notes
 
