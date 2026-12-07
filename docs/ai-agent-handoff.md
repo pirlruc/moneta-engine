@@ -29,7 +29,7 @@
 | P2 T4 | Merged to `main` in pull request #17 (`764f5b2`). Card-statement PDF. Printed totals stay on the statement. The upload is not registered. |
 | P2 T5 | Merged to `main` in pull request #19 (`8bc6f5f`). Legacy workbook reader. Tables are found by header labels. An anomaly is a code and a row number. Nothing is registered. |
 | P3 T1 | Merged to `main` in pull request #21 (`6664ca0`). `allocate` splits a line into minor units that sum to the line. A template only proposes drafts. Nothing is registered. |
-| P3 T2 | FX fee, refund, card settlement, and cash withdrawal are proposals. A proposal does not register either side. The cash mirror is created only when a person confirms. |
+| P3 T2 | Merged to `main` in pull request #23 (`2213a4d`). FX fee, refund, card settlement, and cash withdrawal are proposals. A proposal does not register either side. The cash mirror is created only when a person confirms. |
 
 ## Commands
 
@@ -96,7 +96,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #20 merged the workbook handoff onto `main` (`460017c`).
 - Pull request #21 merged allocation onto `main` (`6664ca0`). A template proposes drafts and does not register the line.
 - Pull request #22 merged the allocation handoff onto `main` (`5472845`).
-- Linkers propose an FX fee, a refund, a card settlement, or a cash withdrawal. Nothing is registered. The cash mirror waits for confirmation.
+- Pull request #23 merged the linkers onto `main` (`2213a4d`). A proposal does not register either side. The cash mirror waits for confirmation.
 
 ## Auth notes
 
