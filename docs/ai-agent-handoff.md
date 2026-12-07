@@ -23,7 +23,7 @@
 | P1 T3 auth | Merged to `main` in pull request #4 (`44d1f8f`). |
 | P1 T4 CRUD | Merged to `main` in pull request #6 (`9d9b43b`). |
 | P1 T5 OpenAPI | Merged to `main` in pull request #8 (`4753819`). |
-| P2 T1 | Sniff, the resource-limited parse pool, and `ParseError`. An upload is not registered. |
+| P2 T1 | Sniff, one resource-limited process per file, and `ParseError`. An upload is not registered. |
 
 ## Commands
 
@@ -43,7 +43,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Layout
 
-`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. Classify is still docstring modules. Ingest sniffs an upload and runs a registered parser in a process pool. No parser is registered yet, so a recognized file is `layout_unrecognized`. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts; RE2 compilation belongs in classify.
+`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. Classify is still docstring modules. Ingest sniffs an upload and runs a registered parser in a fresh process. No parser is registered yet, so a recognized file is `layout_unrecognized`. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts; RE2 compilation belongs in classify.
 
 ## Known pitfalls
 
@@ -56,8 +56,8 @@ uv run alembic upgrade head && uv run alembic check
 - CI branch coverage includes migrations and tests. Local pytest does not. Pylint cannot import `auth_support` unless `[tool.pylint.main] init-hook` appends `api/tests`.
 - `scripts/export-openapi.py` writes `openapi.json` from the registered routes without opening a database. The diff workflow runs `scripts/openapi-diff.sh` from this repository. A missing script fails the job once the document exists on the base ref.
 - `Problem.code` is an open string in `openapi.json`. The web catalog check reads an error-code enum and currently matches an empty set.
-- The parse pool is a `forkserver` executor. Workers set `RLIMIT_AS` to 512 MiB and `RLIMIT_CPU` to 30 seconds. A timeout or a worker crash replaces the pool. `ParseError` carries a code, a row, and a column name, never cell text.
-- `moneta_ingest.probe_calls` exists so the pool can unpickle a test parser. Call those functions in-process in the tests as well: the worker runs outside the coverage process.
+- The parse pool is one `forkserver` process per file. That process sets `RLIMIT_AS` to 512 MiB and `RLIMIT_CPU` to 30 seconds, and a timeout terminates it. `ParseError` carries a code, a row, and a column name, never cell text.
+- `moneta_ingest.probe_calls` exists so a test parser can be unpickled in the child. Call those functions in-process as well: the child runs outside the coverage process. The quality job typechecks and documents the tests.
 
 ## Suggested next work
 

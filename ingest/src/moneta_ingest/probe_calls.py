@@ -1,8 +1,7 @@
-"""Picklable parsers the sandbox tests submit to the process pool."""
+"""Picklable parsers the sandbox tests submit to a parser process."""
 
 import time
 from datetime import date
-from typing import cast
 
 from moneta_contracts.statements import ParsedLine, ParsedStatement
 from moneta_ingest.errors import ParseError
@@ -14,7 +13,7 @@ def probe_statement(data: bytes) -> ParsedStatement:
     Returns:
         A one-line statement.
     """
-    del data
+    _ = data
     line = ParsedLine(
         row_no=1,
         booking_date=date(2024, 1, 2),
@@ -32,7 +31,7 @@ def probe_amount(data: bytes) -> ParsedStatement:
     Raises:
         ParseError: Always, with a row and a column name.
     """
-    del data
+    _ = data
     raise ParseError("bad_amount", row=4, column="amount")
 
 
@@ -51,16 +50,6 @@ def probe_sleep(data: bytes) -> ParsedStatement:
     Returns:
         The synthetic statement, after the wait.
     """
-    del data
+    _ = data
     time.sleep(30)
     return probe_statement(b"")
-
-
-def probe_wrong(data: bytes) -> ParsedStatement:
-    """Return a value that is not a statement.
-
-    Returns:
-        A string, typed as a statement so the pool can deliver it.
-    """
-    del data
-    return cast(ParsedStatement, "nope")

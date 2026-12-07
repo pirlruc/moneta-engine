@@ -16,4 +16,5 @@ def test_every_module_imports() -> None:
 
 
 def test_distribution_name() -> None:
+    """The distribution name is the package name."""
     assert moneta_ingest.distribution_name()
