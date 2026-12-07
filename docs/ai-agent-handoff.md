@@ -32,7 +32,7 @@
 | P3 T2 | Merged to `main` in pull request #23 (`2213a4d`). FX fee, refund, card settlement, and cash withdrawal are proposals. A proposal does not register either side. The cash mirror is created only when a person confirms. |
 | P3 T3a | Merged to `main` in pull request #25 (`6dd59e1`). `compile_regex` compiles a pattern with RE2. An invalid pattern is `invalid_regex` and keeps the caller's JSON Pointer. The match tree, actions, and limits were already in contracts. A rule never confirms a line. |
 | P3 T3b | Merged to `main` in pull request #27 (`6ca72ac`). `compile_ruleset` orders the active rules and `evaluate` returns a proposal. The first classify or split decides. Every matching tag rule adds its tags. The reference walk agrees on the failed pointers. A trace is present only when explain is requested. Nothing is registered. |
-| P3 T3c | `lint_rules` and `suggest_rules` read confirmed lines the caller supplies. Findings are unreachable, conflict, never-matched after 30 days, a one-fifth override rate from five hits, an archived code, and a match of more than 10 percent. A suggestion needs five lines in the window and a 95 percent share, and it is skipped when a rule already decides the merchant or the person dismissed or snoozed it. Nothing is registered. |
+| P3 T3c | Merged to `main` in pull request #29 (`85962fd`). `lint_rules` and `suggest_rules` read confirmed lines the caller supplies. Findings are unreachable, conflict, never-matched after 30 days, a one-fifth override rate from five hits, an archived code, and a match of more than 10 percent. A suggestion needs five lines in the window and a 95 percent share, and it is skipped when a rule already decides the merchant or the person dismissed or snoozed it. Nothing is registered. |
 
 ## Commands
 
@@ -106,7 +106,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #26 merged the RE2 handoff onto `main` (`17bdf40`).
 - Pull request #27 merged rule evaluation onto `main` (`6ca72ac`). The first classify or split decides, tag rules add tags, and the reference walk agrees. Nothing is registered.
 - Pull request #28 merged the evaluator handoff onto `main` (`f14a3d8`).
-- `lint_rules` and `suggest_rules` diagnose a ruleset and propose merchant rules from confirmed lines. A suggestion does not create a rule, and nothing is registered.
+- Pull request #29 merged rule lint and suggestions onto `main` (`85962fd`). A suggestion does not create a rule, and nothing is registered.
 
 ## Auth notes
 
