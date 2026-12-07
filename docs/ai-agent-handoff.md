@@ -28,7 +28,7 @@
 | P2 T3 | Merged to `main` in pull request #16 (`733d858`). Checking-account XLS and generic CSV. A balance gap is a warning. The upload is not registered. |
 | P2 T4 | Merged to `main` in pull request #17 (`764f5b2`). Card-statement PDF. Printed totals stay on the statement. The upload is not registered. |
 | P2 T5 | Merged to `main` in pull request #19 (`8bc6f5f`). Legacy workbook reader. Tables are found by header labels. An anomaly is a code and a row number. Nothing is registered. |
-| P3 T1 | `allocate` splits a line into minor units that sum to the line. A template only proposes drafts. Nothing is registered. |
+| P3 T1 | Merged to `main` in pull request #21 (`6664ca0`). `allocate` splits a line into minor units that sum to the line. A template only proposes drafts. Nothing is registered. |
 
 ## Commands
 
@@ -93,7 +93,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #18 merged the card-parser handoff onto `main` (`961def7`).
 - Pull request #19 merged the legacy workbook reader onto `main` (`8bc6f5f`). A bad cell is an anomaly code. Nothing is registered.
 - Pull request #20 merged the workbook handoff onto `main` (`460017c`).
-- `allocate` proposes minor units that sum to the line. A template does not register the line.
+- Pull request #21 merged allocation onto `main` (`6664ca0`). A template proposes drafts and does not register the line.
 
 ## Auth notes
 
