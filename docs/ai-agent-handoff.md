@@ -32,6 +32,7 @@
 | P3 T2 | Merged to `main` in pull request #23 (`2213a4d`). FX fee, refund, card settlement, and cash withdrawal are proposals. A proposal does not register either side. The cash mirror is created only when a person confirms. |
 | P3 T3a | Merged to `main` in pull request #25 (`6dd59e1`). `compile_regex` compiles a pattern with RE2. An invalid pattern is `invalid_regex` and keeps the caller's JSON Pointer. The match tree, actions, and limits were already in contracts. A rule never confirms a line. |
 | P3 T3b | Merged to `main` in pull request #27 (`6ca72ac`). `compile_ruleset` orders the active rules and `evaluate` returns a proposal. The first classify or split decides. Every matching tag rule adds its tags. The reference walk agrees on the failed pointers. A trace is present only when explain is requested. Nothing is registered. |
+| P3 T3c | `lint_rules` and `suggest_rules` read confirmed lines the caller supplies. Findings are unreachable, conflict, never-matched after 30 days, a one-fifth override rate from five hits, an archived code, and a match of more than 10 percent. A suggestion needs five lines in the window and a 95 percent share, and it is skipped when a rule already decides the merchant or the person dismissed or snoozed it. Nothing is registered. |
 
 ## Commands
 
@@ -51,7 +52,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Layout
 
-`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. History, the model, and the pipeline are still docstring modules. Ingest sniffs an upload and runs a registered parser in a fresh process. `install()` on the workbook module registers the checking-account parser for OLE2 bytes. `install()` on the card module registers the PDF parser. The legacy workbook reader is separate from that registry: it reads xlsx and xlsb by header labels and returns rows plus anomaly codes. CSV parsing takes a saved profile; the checking-account profile is one of those profiles. A balance that does not continue the previous balance is a `balance_mismatch` note, not a failed parse. A card statement keeps the printed amount signs and the printed totals. Normalization folds a description, classifies it from a fixed prefix table, and builds a merchant key and a SHA-256 fingerprint. `allocate` splits a proposal into minor units with exact fractions. A template application returns drafts and does not register a line. Linkers propose an FX-fee, refund, card-settlement, or cash-withdrawal relationship and copy a parent's split by ratio. They do not import ingest and they do not write a row. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts. `compile_regex` compiles with RE2, caps memory at 1 MiB, and searches without anchoring. An invalid pattern is `invalid_regex`. RE2's own log is off, so the pattern is not written to stderr. A merchant alias regex longer than 200 characters, or one `re` cannot compile, is skipped. `fold_label` lives in contracts. Ingest re-exports it. `compile_ruleset` compiles the active rules in priority order, and `evaluate` proposes a category, a split template, or tags. It does not call `allocate` and it does not register a line. A trace is omitted unless the caller asks for an explanation.
+`contracts` (`moneta_contracts`), `ingest` (`moneta_ingest`), `classify` (`moneta_classify`), `api` (`moneta`). Dependency direction is api → classify and ingest → contracts. Contracts hold the typed payloads. The API package holds the SQLAlchemy models and Alembic revisions under `api/migrations`. History, the model, and the pipeline are still docstring modules. Ingest sniffs an upload and runs a registered parser in a fresh process. `install()` on the workbook module registers the checking-account parser for OLE2 bytes. `install()` on the card module registers the PDF parser. The legacy workbook reader is separate from that registry: it reads xlsx and xlsb by header labels and returns rows plus anomaly codes. CSV parsing takes a saved profile; the checking-account profile is one of those profiles. A balance that does not continue the previous balance is a `balance_mismatch` note, not a failed parse. A card statement keeps the printed amount signs and the printed totals. Normalization folds a description, classifies it from a fixed prefix table, and builds a merchant key and a SHA-256 fingerprint. `allocate` splits a proposal into minor units with exact fractions. A template application returns drafts and does not register a line. Linkers propose an FX-fee, refund, card-settlement, or cash-withdrawal relationship and copy a parent's split by ratio. They do not import ingest and they do not write a row. Do not register an imported line without an explicit confirmation. Regex length is checked in contracts. `compile_regex` compiles with RE2, caps memory at 1 MiB, and searches without anchoring. An invalid pattern is `invalid_regex`. RE2's own log is off, so the pattern is not written to stderr. A merchant alias regex longer than 200 characters, or one `re` cannot compile, is skipped. `fold_label` lives in contracts. Ingest re-exports it. `compile_ruleset` compiles the active rules in priority order, and `evaluate` proposes a category, a split template, or tags. It does not call `allocate` and it does not register a line. A trace is omitted unless the caller asks for an explanation. `lint_rules` and `suggest_rules` are pure. They do not open the database and they do not register a line. A suggestion is a proposal the person may save later.
 
 ## Known pitfalls
 
@@ -73,7 +74,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. Pure lint and suggestion functions (P3 T3c). A suggestion pre-fills a proposal and does not register a line.
+1. History matcher, model, and evaluate (P3 T4). A model proposal does not register a line.
 2. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
 ## Recent history
@@ -104,6 +105,8 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #25 merged RE2 pattern compilation onto `main` (`6dd59e1`). An invalid pattern is a contract error and is not written to the process log.
 - Pull request #26 merged the RE2 handoff onto `main` (`17bdf40`).
 - Pull request #27 merged rule evaluation onto `main` (`6ca72ac`). The first classify or split decides, tag rules add tags, and the reference walk agrees. Nothing is registered.
+- Pull request #28 merged the evaluator handoff onto `main` (`f14a3d8`).
+- `lint_rules` and `suggest_rules` diagnose a ruleset and propose merchant rules from confirmed lines. A suggestion does not create a rule, and nothing is registered.
 
 ## Auth notes
 
