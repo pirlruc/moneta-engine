@@ -9,7 +9,11 @@ from moneta_ingest.errors import ParseError
 
 
 def probe_statement(data: bytes) -> ParsedStatement:
-    """Return one synthetic line."""
+    """Return one synthetic line.
+
+    Returns:
+        A one-line statement.
+    """
     del data
     line = ParsedLine(
         row_no=1,
@@ -23,24 +27,40 @@ def probe_statement(data: bytes) -> ParsedStatement:
 
 
 def probe_amount(data: bytes) -> ParsedStatement:
-    """Fail with a located amount error."""
+    """Fail with a located amount error.
+
+    Raises:
+        ParseError: Always, with a row and a column name.
+    """
     del data
     raise ParseError("bad_amount", row=4, column="amount")
 
 
 def probe_crash(data: bytes) -> ParsedStatement:
-    """Fail with the raw bytes in the message."""
+    """Fail with the raw bytes in the message.
+
+    Raises:
+        RuntimeError: Always.
+    """
     raise RuntimeError(data.decode("utf-8", errors="replace"))
 
 
 def probe_sleep(data: bytes) -> ParsedStatement:
-    """Block until the pool stops the worker."""
+    """Wait, then return one synthetic line.
+
+    Returns:
+        The synthetic statement, after the wait.
+    """
     del data
-    while True:
-        time.sleep(1)
+    time.sleep(30)
+    return probe_statement(b"")
 
 
 def probe_wrong(data: bytes) -> ParsedStatement:
-    """Return a value that is not a statement."""
+    """Return a value that is not a statement.
+
+    Returns:
+        A string, typed as a statement so the pool can deliver it.
+    """
     del data
     return cast(ParsedStatement, "nope")

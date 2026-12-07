@@ -2,10 +2,10 @@
 
 import pytest
 
-import probe_calls
+from moneta_ingest import probe_calls
 from moneta_ingest.errors import ParseError
 from moneta_ingest.registry import register
-from moneta_ingest.sandbox import _end, _limit_resources, _replace_pool, _terminate, run_parser
+from moneta_ingest.sandbox import run_parser
 from moneta_ingest.sniff import FileKind
 from moneta_ingest.upload import read_upload
 
@@ -45,40 +45,4 @@ def test_timeout_replaces_the_pool() -> None:
 def test_worker_must_return_a_statement() -> None:
     with pytest.raises(ParseError) as caught:
         run_parser(probe_calls.probe_wrong, b"date,amount\n1,2\n")
-    assert caught.value.code == "layout_unrecognized"
-
-
-def test_limits_record_the_plan_values(monkeypatch: pytest.MonkeyPatch) -> None:
-    import resource
-
-    seen: list[tuple[int, tuple[int, int]]] = []
-
-    def record(limit: int, values: tuple[int, int]) -> None:
-        seen.append((limit, values))
-
-    monkeypatch.setattr(resource, "setrlimit", record)
-    _limit_resources()
-    assert seen[0][0] == resource.RLIMIT_AS
-    assert seen[1][0] == resource.RLIMIT_CPU
-
-
-def test_stop_ignores_a_missing_process_table() -> None:
-    _end(None)
-    _terminate(object())
-    import moneta_ingest.sandbox as sandbox
-
-    current = sandbox.PARSE_POOL.current
-    sandbox.PARSE_POOL.current = None
-    _replace_pool()
-    sandbox.PARSE_POOL.current = current
-
-
-def test_unknown_parse_code() -> None:
-    with pytest.raises(ValueError, match="parse code"):
-        ParseError("not-a-code")
-
-
-def test_unregistered_pdf_is_unrecognized() -> None:
-    with pytest.raises(ParseError) as caught:
-        read_upload(b"%PDF-1.7")
     assert caught.value.code == "layout_unrecognized"

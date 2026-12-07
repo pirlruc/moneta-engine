@@ -2,17 +2,11 @@
 
 import io
 import zipfile
-from typing import NamedTuple
 
 import pytest
 
 from moneta_ingest.errors import ParseError
 from moneta_ingest.sniff import FileKind, member_names, sniff
-
-
-class _Member(NamedTuple):
-    filename: str
-    file_size: int
 
 
 def _zip(members: list[tuple[str, bytes]]) -> bytes:
@@ -59,14 +53,18 @@ def test_too_many_zip_members() -> None:
 
 
 def test_uncompressed_cap() -> None:
-    members = [_Member("xl/workbook.xml", 40), _Member("[Content_Types].xml", 20)]
+    workbook = zipfile.ZipInfo("xl/workbook.xml")
+    workbook.file_size = 40
+    types = zipfile.ZipInfo("[Content_Types].xml")
+    types.file_size = 20
     with pytest.raises(ParseError) as caught:
-        member_names(members, max_members=10, max_uncompressed=50)
+        member_names([workbook, types], max_members=10, max_uncompressed=50)
     assert caught.value.code == "too_large"
 
 
 def test_member_count_cap() -> None:
-    members = [_Member("a", 1), _Member("b", 1)]
+    first = zipfile.ZipInfo("a")
+    second = zipfile.ZipInfo("b")
     with pytest.raises(ParseError) as caught:
-        member_names(members, max_members=1, max_uncompressed=100)
+        member_names([first, second], max_members=1, max_uncompressed=100)
     assert caught.value.code == "too_large"

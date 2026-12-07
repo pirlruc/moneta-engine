@@ -4,7 +4,6 @@ import io
 import zipfile
 from collections.abc import Sequence
 from enum import StrEnum
-from typing import Protocol
 
 from moneta_ingest.errors import ParseError
 
@@ -22,13 +21,6 @@ class FileKind(StrEnum):
     XLS = "xls"
     XLSX = "xlsx"
     CSV = "csv"
-
-
-class _Member(Protocol):
-    """A zip entry header. The body is not read."""
-
-    filename: str
-    file_size: int
 
 
 def sniff(data: bytes) -> FileKind:
@@ -74,7 +66,7 @@ def _zip_names(data: bytes) -> set[str]:
 
 
 def member_names(
-    members: Sequence[_Member],
+    members: Sequence[zipfile.ZipInfo],
     *,
     max_members: int,
     max_uncompressed: int,
@@ -92,7 +84,7 @@ def member_names(
     return _names_under(members, max_uncompressed)
 
 
-def _names_under(members: Sequence[_Member], max_uncompressed: int) -> set[str]:
+def _names_under(members: Sequence[zipfile.ZipInfo], max_uncompressed: int) -> set[str]:
     total = 0
     names: set[str] = set()
     for member in members:

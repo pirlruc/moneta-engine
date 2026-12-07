@@ -57,7 +57,7 @@ uv run alembic upgrade head && uv run alembic check
 - `scripts/export-openapi.py` writes `openapi.json` from the registered routes without opening a database. The diff workflow runs `scripts/openapi-diff.sh` from this repository. A missing script fails the job once the document exists on the base ref.
 - `Problem.code` is an open string in `openapi.json`. The web catalog check reads an error-code enum and currently matches an empty set.
 - The parse pool is a `forkserver` executor. Workers set `RLIMIT_AS` to 512 MiB and `RLIMIT_CPU` to 30 seconds. A timeout or a worker crash replaces the pool. `ParseError` carries a code, a row, and a column name, never cell text.
-- Sandbox tests submit callables from `ingest/tests/probe_calls.py`. That directory is on `sys.path` so the worker can import them. Do not move those callables into `src` or coverage will miss the lines that run only in the child.
+- `moneta_ingest.probe_calls` exists so the pool can unpickle a test parser. Call those functions in-process in the tests as well: the worker runs outside the coverage process.
 
 ## Suggested next work
 
