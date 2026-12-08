@@ -39,7 +39,7 @@
 | P4 T1b | Merged to `main` in pull request #37 (`f4655d5`). `GET /api/v1/staging/rows` and `GET /api/v1/staging/summary` read the inbox. `PATCH` replaces a proposal and recomputes its hash. `POST /api/v1/staging/rows/{id}:confirm` registers the row, and every pending member of its confirmation group, when the hash matches. `POST /api/v1/staging:confirm` does the same for up to 200 rows and refuses `attestation_mismatch`. Skip and reopen do not register a line. A stale hash is `proposal_changed`. An unknown scope is `scope_required`. A withdrawal also writes the cash-account mirror. |
 | P4 T2 | Merged to `main` in pull request #39 (`c812b76`). `GET /api/v1/transactions` lists registered lines. `GET` and `PATCH /api/v1/transactions/{id}` read a line and replace its note. `PUT .../allocations` replaces the parts. `POST /api/v1/transactions:bulk-update` sets labels on every part of up to 500 lines. `POST` and `DELETE .../links` add and remove a manual link. `POST /api/v1/transactions` registers a cash line; the form is the confirmation. The allocation-sum trigger is `422 allocation_sum_mismatch`. An imported line is still registered only through confirm. |
 | P4 T3 | Merged to `main` in pull request #41 (`5c7b49a`). `GET/POST /api/v1/split-templates`, `PATCH/DELETE /api/v1/split-templates/{id}`, and `POST /api/v1/split-templates:preview` save and apply a split. A preview proposes parts and does not register a line. `PUT /api/v1/transactions/{id}/allocations` and `POST /api/v1/transactions:bulk-update` require an attestation when the money in a scope changes, and a mismatch is `409 attestation_mismatch` with nothing written. A label change that leaves scopes alone does not. |
-| P4 T4 | `moneta worker` claims one due `job` with `FOR UPDATE SKIP LOCKED`. A transport error waits, and the third one is `dead`. `GET /api/v1/model` reads the active run. `POST /api/v1/model:retrain` queues one. `GET /api/v1/jobs/{id}` reads its status. A finished batch queues a retrain, every 20 confirmations wait 60 seconds, and 03:00 UTC queues one per day. The fitted heads stay in process memory. A job does not register a line. |
+| P4 T4 | Merged to `main` in pull request #43 (`3fb1d80`). `moneta worker` claims one due `job` with `FOR UPDATE SKIP LOCKED`. A transport error waits, and the third one is `dead`. `GET /api/v1/model` reads the active run. `POST /api/v1/model:retrain` queues one. `GET /api/v1/jobs/{id}` reads its status. A finished batch queues a retrain, every 20 confirmations wait 60 seconds, and 03:00 UTC queues one per day. The fitted heads stay in process memory. A job does not register a line. |
 
 ## Commands
 
@@ -132,7 +132,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #40 merged the transactions handoff onto `main` (`2c355c8`).
 - Pull request #41 merged split templates and scope attestation onto `main` (`5c7b49a`). A preview proposes parts and does not register a line. A scope move on a registered line requires an attestation, and a mismatch writes nothing.
 - Pull request #42 merged the split-template handoff onto `main` (`592ec51`).
-- `moneta worker` claims one due job. `GET /api/v1/model` and `POST /api/v1/model:retrain` read and queue a retrain. The fitted heads stay in memory. A job does not register a line.
+- Pull request #43 merged the retrain worker onto `main` (`3fb1d80`). `GET /api/v1/model` reads the active run and `POST /api/v1/model:retrain` queues one. The fitted heads stay in memory. A job does not register a line.
 
 ## Auth notes
 
