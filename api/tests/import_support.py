@@ -236,6 +236,9 @@ def _clear(account_id: str) -> None:
         )
         txn_ids = list(db.scalars(select(Txn.id).where(Txn.account_id == account_id)))
         if batches:
+            mirrors = db.scalars(select(Txn.id).where(Txn.batch_id.in_(batches)))
+            txn_ids = list({*txn_ids, *mirrors})
+        if batches:
             db.execute(delete(ImportRow).where(ImportRow.batch_id.in_(batches)))
         if txn_ids:
             db.execute(delete(AuditLog).where(AuditLog.entity_id.in_(txn_ids)))

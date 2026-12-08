@@ -1,7 +1,5 @@
 """Read and confirm helpers. They share the import fixtures."""
 
-import json
-
 from fastapi.testclient import TestClient
 
 from auth_support import csrf
@@ -53,8 +51,10 @@ def scope_id(client: TestClient, code: str) -> str:
         The id, or an empty string.
     """
     sent = client.get("/api/v1/scopes?limit=200", headers=csrf(client))
-    body = json.loads(str(sent.text))
-    items = body["items"] if isinstance(body, dict) else []
+    body = _object(str(sent.text))
+    items = body.get("items")
+    if not isinstance(items, list):
+        return ""
     for item in items:
         if isinstance(item, dict) and item.get("code") == code:
             return str(item["id"])

@@ -3,11 +3,13 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy import Select, select, text
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.sql.elements import TextClause
 
 from moneta.models import ImportBatch, ImportRow
+from moneta_contracts.api import AllocationDraft
 
 _LIKE = str.maketrans({"\\": "\\\\", "%": "\\%", "_": "\\_"})
 
@@ -130,13 +132,17 @@ def _narrow(stmt: Select[ImportRow], flags: RowFlags) -> Select[ImportRow]:
     """
     if flags.default_scope is not None:
         flag = "true" if flags.default_scope else "false"
-        stmt = stmt.where(ImportRow.proposal["default_scope"].astext == flag)
+        stmt = stmt.where(_equals(flag))
     if flags.possible_duplicate is True:
-        stmt = stmt.where(ImportRow.proposal["possible_duplicate_of"].astext.is_not(None))
-        stmt = stmt.where(ImportRow.proposal["possible_duplicate_of"].astext != "null")
+        stmt = stmt.where(
+            text(
+                "import_row.proposal->>'possible_duplicate_of' is not null "
+                "and import_row.proposal->>'possible_duplicate_of' <> 'null'"
+            )
+        )
     if flags.text:
         pattern = f"%{flags.text.translate(_LIKE)}%"
-        stmt = stmt.where(ImportRow.parsed["description_norm"].astext.ilike(pattern, escape="\\"))
+        stmt = stmt.where(_like(pattern))
     return stmt
 
 
@@ -209,6 +215,26 @@ def _rows(groups: dict[str, list[int]], key_name: str) -> list[dict[str, object]
     return copied
 
 
+def _equals(value: str) -> TextClause:
+    """Compare the default-scope flag to a bound value.
+
+    Returns:
+        The condition.
+    """
+    return text("import_row.proposal->>'default_scope' = :value").bindparams(value=value)
+
+
+def _like(value: str) -> TextClause:
+    """Match a description with a bound pattern.
+
+    Returns:
+        The condition.
+    """
+    return text("import_row.parsed->>'description_norm' ilike :value escape '\\'").bindparams(
+        value=value
+    )
+
+
 def _scope_totals(row: ImportRow) -> dict[str, int]:
     """Sum part amounts by scope code.
 
@@ -216,15 +242,37 @@ def _scope_totals(row: ImportRow) -> dict[str, int]:
         One total per scope named on the proposal.
     """
     totals: dict[str, int] = {}
+    for part in _proposal_parts(row):
+        draft = _draft(part)
+        if draft is None:
+            continue
+        totals[draft.scope_code] = totals.get(draft.scope_code, 0) + draft.amount_minor
+    return totals
+
+
+def _proposal_parts(row: ImportRow) -> list[object]:
+    """Return the allocation values stored on a proposal.
+
+    Returns:
+        The values, or an empty list.
+    """
     raw = {} if row.proposal is None else row.proposal
     parts = raw.get("allocations")
     if not isinstance(parts, list):
-        return totals
-    for part in parts:
-        if isinstance(part, dict):
-            code = str(part.get("scope_code", ""))
-            totals[code] = totals.get(code, 0) + _int(part.get("amount_minor"))
-    return totals
+        return []
+    return list(parts)
+
+
+def _draft(part: object) -> AllocationDraft | None:
+    """Read one allocation when it matches the contract.
+
+    Returns:
+        The draft, or None.
+    """
+    try:
+        return AllocationDraft.model_validate(part)
+    except ValidationError:
+        return None
 
 
 def _amount(row: ImportRow) -> int:

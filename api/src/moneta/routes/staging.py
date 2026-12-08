@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Query, Request
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
@@ -61,8 +61,8 @@ def _page(
 
 
 def _flags(
-    account_ids: list[UUID] | None = None,
-    scope_ids: list[UUID] | None = None,
+    account_ids: Annotated[list[UUID] | None, Query()] = None,
+    scope_ids: Annotated[list[UUID] | None, Query()] = None,
     is_default_scope: bool | None = None,
     possible_duplicate: bool | None = None,
     q: str | None = None,

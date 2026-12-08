@@ -1621,6 +1621,46 @@
             }
           },
           {
+            "name": "account_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Ids"
+            }
+          },
+          {
+            "name": "scope_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope Ids"
+            }
+          },
+          {
             "name": "is_default_scope",
             "in": "query",
             "required": false,
@@ -1669,15 +1709,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_list_inbox_api_v1_staging_rows_get"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2161,42 +2192,6 @@
         ],
         "title": "Attestation",
         "description": "The summary a person confirmed before a bulk change."
-      },
-      "Body_list_inbox_api_v1_staging_rows_get": {
-        "properties": {
-          "account_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Account Ids"
-          },
-          "scope_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scope Ids"
-          }
-        },
-        "type": "object",
-        "title": "Body_list_inbox_api_v1_staging_rows_get"
       },
       "BudgetClass": {
         "type": "string",
