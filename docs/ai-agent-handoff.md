@@ -139,7 +139,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #44 merged the retrain handoff onto `main` (`56eb739`).
 - Pull request #45 merged rule lifecycle onto `main` (`fb0550c`). `If-Match` is the rule version. A category, subcategory, or template an active rule names stays unless `disable_rules=true`. A rule does not register a line.
 - Pull request #46 merged the rule-lifecycle handoff onto `main` (`f892406`).
-- `rules:validate`, `rules:test`, `from-transaction`, and `transactions/{id}/explain` try a draft or explain a line. Saving a rule queues `reclassify_staging` for each open batch. An edited inbox row is left alone. Nothing is registered.
+- Pull request #47 merged rule testing and inbox refresh onto `main` (`2639f5e`). `rules:validate`, `rules:test`, `from-transaction`, and `transactions/{id}/explain` try a draft or explain a line. Saving a rule queues `reclassify_staging` for each open batch. An edited inbox row is left alone. Nothing is registered.
 
 ## Auth notes
 
