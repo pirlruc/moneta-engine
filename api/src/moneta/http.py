@@ -7,6 +7,7 @@ from typing import Protocol
 from uuid import UUID
 
 from fastapi import Request
+from psycopg import Error as PgError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse
@@ -55,17 +56,40 @@ def require_user(
 
 
 def commit(db: DbSession) -> str | None:
-    """Commit, mapping a unique-constraint failure to `conflict`.
+    """Commit, mapping a constraint failure to a stable code.
 
     Returns:
-        `conflict`, or None when the commit succeeded.
+        `allocation_sum_mismatch` or `conflict`, or None when the commit succeeded.
     """
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        return "conflict"
+        return _constraint(exc)
     return None
+
+
+def _constraint(exc: IntegrityError) -> str:
+    """Name the allocation-sum trigger. Every other constraint is a conflict.
+
+    Returns:
+        The stable error code.
+    """
+    origin = exc.orig
+    if isinstance(origin, PgError) and _primary(origin) == "allocation_sum_mismatch":
+        return "allocation_sum_mismatch"
+    return "conflict"
+
+
+def _primary(origin: PgError) -> str | None:
+    """Read the database message.
+
+    Returns:
+        The primary message, or None.
+    """
+    if origin.diag is None:
+        return None
+    return origin.diag.message_primary
 
 
 def parse_cursor(raw: str | None) -> tuple[UUID | None, str | None]:
@@ -179,7 +203,7 @@ def created[RowT](
         The created JSON, or a conflict problem.
     """
     db.add(row)
-    if commit(db) == "conflict":
+    if commit(db) is not None:
         return coded("conflict")
     return finish(JSONResponse(view(row), status_code=201))
 
@@ -194,6 +218,6 @@ def saved[RowT](
     Returns:
         The updated JSON, or a conflict problem.
     """
-    if commit(db) == "conflict":
+    if commit(db) is not None:
         return coded("conflict")
     return finish(JSONResponse(view(row)))
