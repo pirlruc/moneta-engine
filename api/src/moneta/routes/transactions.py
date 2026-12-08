@@ -32,6 +32,7 @@ _TITLES = {
     "cash_account_required": "A cash account is required.",
     "invalid_body": "The body is invalid.",
     "invalid_cursor": "The cursor is invalid.",
+    "attestation_mismatch": "The scope summary does not match.",
 }
 
 

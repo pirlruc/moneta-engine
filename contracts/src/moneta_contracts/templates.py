@@ -1,7 +1,7 @@
 """Split templates. Parts are fixed, percent, ratio, or a single remainder."""
 
 from collections.abc import Sequence
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -15,28 +15,28 @@ _BP = 10_000
 class FixedPart(CategoryTarget):
     """A constant number of minor units, with the total's sign applied later."""
 
-    part: Annotated[str, Field(pattern="^fixed$")]
+    part: Literal["fixed"]
     minor: Annotated[Minor, Field(ge=0)]
 
 
 class PercentPart(CategoryTarget):
     """A share in basis points."""
 
-    part: Annotated[str, Field(pattern="^percent$")]
+    part: Literal["percent"]
     bp: ShareBp
 
 
 class RatioPart(CategoryTarget):
     """A positive weight. The weights share whatever remains."""
 
-    part: Annotated[str, Field(pattern="^ratio$")]
+    part: Literal["ratio"]
     weight: Annotated[Minor, Field(gt=0)]
 
 
 class RemainderPart(CategoryTarget):
     """Whatever is left after the other parts. At most one per template."""
 
-    part: Annotated[str, Field(pattern="^remainder$")]
+    part: Literal["remainder"]
 
 
 _Parts = FixedPart | PercentPart | RatioPart | RemainderPart

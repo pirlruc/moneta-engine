@@ -8,7 +8,17 @@ from sqlalchemy.orm import Session
 
 from auth_support import csrf, database_url
 from import_support import _household, _object
-from ledger_support import bulk, call, cash_body, count_of, label_of, part, put_parts, register
+from ledger_support import (
+    bulk,
+    call,
+    cash_body,
+    count_of,
+    joint_attestation,
+    label_of,
+    part,
+    put_parts,
+    register,
+)
 from moneta.http import commit
 from moneta.models import Allocation
 from staging_flow import _cash, _drop
@@ -44,7 +54,7 @@ def test_a_split_and_a_link_are_filters(account: tuple[TestClient, str]) -> None
         cash_id = _cash(client)
         try:
             left = register(client, account_id)
-            put_parts(client, left, [part(-500), part(-550)])
+            put_parts(client, left, [part(-500), part(-550)], joint_attestation(client, -1050))
             _made, text = call(client, "POST", "/api/v1/transactions", cash_body(cash_id, -500))
             call(
                 client,

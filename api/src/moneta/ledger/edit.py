@@ -6,8 +6,9 @@ from uuid import UUID
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session as DbSession
 
+from moneta.ledger.attest import accept, moved
 from moneta.ledger.bodies import AllocationReplace, BulkUpdate
-from moneta.ledger.codes import category_id, scope_id, subcategory_of, tag_ids
+from moneta.ledger.codes import Resolved, category_id, scope_id, subcategory_of, tag_ids
 from moneta.ledger.outcome import Outcome
 from moneta.ledger.parts import prepared, store
 from moneta.ledger.view import detail
@@ -49,6 +50,9 @@ def replace_allocations(
     parts = prepared(db, txn.amount_minor, list(body.allocations))
     if isinstance(parts, Outcome):
         return parts
+    refused = _attest_parts(db, txn, body, parts)
+    if refused is not None:
+        return refused
     store(db, txn.id, parts)
     txn.updated_at = now
     _record(db, txn.id, user_id, "allocate", {"count": len(parts)})
@@ -63,14 +67,89 @@ def bulk_update(db: DbSession, body: BulkUpdate, user_id: UUID, now: datetime) -
     """
     if len(body.ids) != len(set(body.ids)):
         return Outcome(422, "invalid_body", {})
-    found = set(db.scalars(select(Txn.id).where(Txn.id.in_(body.ids))).all())
-    if found != set(body.ids):
+    txns = {row.id: row for row in db.scalars(select(Txn).where(Txn.id.in_(body.ids)))}
+    if set(txns) != set(body.ids):
         return Outcome(404, "not_found", {})
+    refused = _attest_bulk(db, body, txns)
+    if refused is not None:
+        return refused
     for txn_id in body.ids:
         code = _one(db, txn_id, body, user_id, now)
         if code is not None:
             return Outcome(422, code, {})
     return Outcome(200, None, {"updated": len(body.ids)})
+
+
+def _attest_parts(
+    db: DbSession, txn: Txn, body: AllocationReplace, parts: list[Resolved]
+) -> Outcome | None:
+    """Refuse a scope move whose attestation does not match the new parts.
+
+    Returns:
+        A refusal, or None when the scopes are unchanged or confirmed.
+    """
+    if sum(part.amount for part in parts) != txn.amount_minor:
+        return None
+    current = list(db.scalars(select(Allocation).where(Allocation.txn_id == txn.id)))
+    before = [(row.scope_id, row.amount_minor) for row in current]
+    after = [(part.scope_id, part.amount) for part in parts]
+    if not moved(before, after):
+        return None
+    if accept(body.attestation, [after], [txn.amount_minor]) is not None:
+        return Outcome(409, "attestation_mismatch", {})
+    return None
+
+
+def _attest_bulk(db: DbSession, body: BulkUpdate, txns: dict[UUID, Txn]) -> Outcome | None:
+    """Refuse a scope move whose attestation does not match the selection.
+
+    Returns:
+        A refusal, or None when the body leaves scopes alone or they match.
+    """
+    if body.scope_code is None:
+        return None
+    target = scope_id(db, body.scope_code)
+    if target is None:
+        return Outcome(422, "scope_required", {})
+    before, after, totals = _lines(db, body.ids, txns, target)
+    if not any(moved(old, new) for old, new in zip(before, after, strict=True)):
+        return None
+    if accept(body.attestation, after, totals) is not None:
+        return Outcome(409, "attestation_mismatch", {})
+    return None
+
+
+def _lines(
+    db: DbSession, ids: list[UUID], txns: dict[UUID, Txn], target: UUID
+) -> tuple[list[list[tuple[UUID, int]]], list[list[tuple[UUID, int]]], list[int]]:
+    """Pair the current parts with the parts after the scope is applied.
+
+    Returns:
+        The current parts, the resulting parts, and each line amount.
+    """
+    grouped = _grouped(db, ids)
+    before: list[list[tuple[UUID, int]]] = []
+    after: list[list[tuple[UUID, int]]] = []
+    totals: list[int] = []
+    for txn_id in ids:
+        parts = grouped.get(txn_id, [])
+        before.append(parts)
+        after.append([(target, part[1]) for part in parts])
+        totals.append(txns[txn_id].amount_minor)
+    return before, after, totals
+
+
+def _grouped(db: DbSession, ids: list[UUID]) -> dict[UUID, list[tuple[UUID, int]]]:
+    """The current scope and amount of every part on the selected lines.
+
+    Returns:
+        Parts keyed by transaction.
+    """
+    rows = list(db.scalars(select(Allocation).where(Allocation.txn_id.in_(ids))))
+    grouped: dict[UUID, list[tuple[UUID, int]]] = {}
+    for row in rows:
+        grouped.setdefault(row.txn_id, []).append((row.scope_id, row.amount_minor))
+    return grouped
 
 
 def _one(db: DbSession, txn_id: UUID, body: BulkUpdate, user_id: UUID, now: datetime) -> str | None:
