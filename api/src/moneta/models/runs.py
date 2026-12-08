@@ -80,8 +80,8 @@ class ModelRun(Base):
     version: Mapped[str] = mapped_column(Text, unique=True)
     trained_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     n_samples: Mapped[int] = mapped_column(Integer)
-    metrics: Mapped[dict[str, object]] = mapped_column(JSONB)
-    thresholds: Mapped[dict[str, object]] = mapped_column(JSONB)
+    metrics: Mapped[dict[str, str]] = mapped_column(JSONB)
+    thresholds: Mapped[dict[str, str]] = mapped_column(JSONB)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
 
