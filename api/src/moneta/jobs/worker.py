@@ -9,6 +9,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.memory import loaded
+from moneta.jobs.refresh import batch_of, refresh_batch
 from moneta.jobs.retrain import retrain
 from moneta.jobs.schedule import schedule_nightly
 from moneta.models import Job, ModelRun
@@ -40,15 +41,32 @@ def run_once(db: DbSession, now: datetime, act: _Act | None = None) -> UUID | No
 
 
 def retrain_job(db: DbSession, job: Job, now: datetime) -> None:
-    """Run a retrain. Any other kind is refused.
+    """Run a retrain or refresh one open batch. Any other kind is refused.
 
     Raises:
-        ValueError: The kind is not a retrain.
+        ValueError: The kind is not one this worker runs.
     """
-    if job.kind != "retrain_model":
+    if job.kind == "retrain_model":
+        retrain(db, now)
+        return
+    if job.kind == "reclassify_staging":
+        _reclassify(db, job)
+        return
+    message = job.kind
+    raise ValueError(message)
+
+
+def _reclassify(db: DbSession, job: Job) -> None:
+    """Refresh one batch. A missing id is refused.
+
+    Raises:
+        ValueError: The payload has no batch.
+    """
+    batch_id = batch_of(job.payload)
+    if batch_id is None:
         message = job.kind
         raise ValueError(message)
-    retrain(db, now)
+    refresh_batch(db, batch_id)
 
 
 def backoff(job: Job, now: datetime) -> None:

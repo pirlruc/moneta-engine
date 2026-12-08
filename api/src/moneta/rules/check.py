@@ -80,6 +80,15 @@ def _regex(exc: ContractInvalid) -> bool:
     return any(error.code == "invalid_regex" for error in exc.errors)
 
 
+def parsed_action(payload: dict[str, object]) -> _Action | None:
+    """Read a stored action.
+
+    Returns:
+        The action, or None when the type is unknown.
+    """
+    return _parse_action(payload)
+
+
 def _parse_action(payload: dict[str, object]) -> _Action | None:
     """Read classify, split, or tag.
 

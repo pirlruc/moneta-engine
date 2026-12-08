@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
+from moneta.jobs.refresh import queue_open_batches
 from moneta.ledger.outcome import Outcome
 from moneta.models import Rule, RuleGroup, RuleStat
 from moneta.rules.actor import Actor
@@ -39,6 +40,7 @@ def create_rule(db: DbSession, actor: Actor, body: RuleBody) -> Outcome:
         return Outcome(409, "conflict", {})
     db.add(RuleStat(rule_id=row.id))
     open_revision(db, row, actor, body.change_note, "create")
+    queue_open_batches(db, actor.now)
     return Outcome(201, None, view(db, row))
 
 
@@ -62,6 +64,7 @@ def update_rule(
     if rejected(db):
         return Outcome(409, "conflict", {})
     bump(db, row, actor, body.change_note, "update")
+    queue_open_batches(db, actor.now)
     return Outcome(200, None, view(db, row))
 
 
@@ -117,6 +120,7 @@ def duplicate_rule(db: DbSession, actor: Actor, rule_id: UUID) -> Outcome:
         return Outcome(409, "conflict", {})
     db.add(RuleStat(rule_id=row.id))
     open_revision(db, row, actor, "duplicate", "create")
+    queue_open_batches(db, actor.now)
     return Outcome(201, None, view(db, row))
 
 
@@ -144,6 +148,7 @@ def _end(db: DbSession, actor: Actor, rule_id: UUID, *, archived: bool) -> Outco
         row.archived_at = None
         note = "restore"
     bump(db, row, actor, note, note)
+    queue_open_batches(db, actor.now)
     return Outcome(200, None, view(db, row))
 
 

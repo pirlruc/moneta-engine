@@ -1559,6 +1559,45 @@
         }
       }
     },
+    "/api/v1/imports/{batch_id}:reclassify": {
+      "post": {
+        "summary": "Reclassify",
+        "description": "Recompute pending proposals the person has not edited.\n\nReturns:\n    How many rows changed, or a missing batch.",
+        "operationId": "reclassify_api_v1_imports__batch_id__reclassify_post",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/staging/rows": {
       "get": {
         "summary": "List Inbox",
@@ -3403,6 +3442,158 @@
         }
       }
     },
+    "/api/v1/rules:validate": {
+      "post": {
+        "summary": "Validate",
+        "description": "Check an unsaved rule. Nothing is written.\n\nReturns:\n    Whether the draft is valid.",
+        "operationId": "validate_api_v1_rules_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rules:test": {
+      "post": {
+        "summary": "Test",
+        "description": "Score an unsaved rule. Nothing is written.\n\nReturns:\n    The counts or the synthetic trace.",
+        "operationId": "test_api_v1_rules_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rules/from-transaction/{item_id}": {
+      "post": {
+        "summary": "From Transaction",
+        "description": "Prefill a rule from a line or a staged row. The rule is not saved.\n\nReturns:\n    The match and action.",
+        "operationId": "from_transaction_api_v1_rules_from_transaction__item_id__post",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transactions/{txn_id}/explain": {
+      "get": {
+        "summary": "Explain",
+        "description": "Return the pipeline trace for one registered line.\n\nReturns:\n    The trace, or a missing line.",
+        "operationId": "explain_api_v1_transactions__txn_id__explain_get",
+        "parameters": [
+          {
+            "name": "txn_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Txn Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/model": {
       "get": {
         "summary": "Read Model",
@@ -3553,6 +3744,43 @@
         ],
         "title": "AccountKind",
         "description": "Kind of account a line is imported from."
+      },
+      "AdHoc": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "title": "Amount Minor"
+          },
+          "sign": {
+            "type": "string",
+            "enum": [
+              "debit",
+              "credit"
+            ],
+            "title": "Sign"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "description",
+          "amount_minor",
+          "sign",
+          "account_id"
+        ],
+        "title": "AdHoc",
+        "description": "A synthetic line. It is not a ledger row."
       },
       "AliasDraft": {
         "properties": {
@@ -4047,6 +4275,28 @@
         ],
         "title": "ConfirmItem",
         "description": "One selected row and the hash the person was shown."
+      },
+      "DraftBody": {
+        "properties": {
+          "match": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Match"
+          },
+          "action": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "match",
+          "action"
+        ],
+        "title": "DraftBody",
+        "description": "An unsaved match and action."
       },
       "FixedPart": {
         "properties": {
@@ -5536,6 +5786,100 @@
         "type": "object",
         "title": "TemplatePatch",
         "description": "A rename, a new part list, or both."
+      },
+      "TestBody": {
+        "properties": {
+          "match": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Match"
+          },
+          "action": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Action"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "3m",
+                  "12m",
+                  "24m",
+                  "all"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "account_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Ids"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 50
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "ad_hoc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdHoc"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "match",
+          "action"
+        ],
+        "title": "TestBody",
+        "description": "A draft plus a window, or one synthetic line."
       },
       "TxnType": {
         "type": "string",

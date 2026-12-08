@@ -11,6 +11,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.models import Account, Allocation, ImportBatch, ImportRow, Scope, Txn, TxnLink
+from moneta.rules.document import ruleset_version
+from moneta.rules.sources import compile_active
 from moneta.staging.decide import RowFate, fates
 from moneta_classify.link_model import FxTrace, LineKey, LinkLine
 from moneta_classify.pipeline import classify_batch
@@ -20,7 +22,7 @@ from moneta_classify.pipeline_types import (
     PipelineLine,
     PipelineProposal,
 )
-from moneta_classify.rule_eval import compile_ruleset
+from moneta_classify.rule_eval import CompiledRuleset
 from moneta_contracts.enums import TxnType
 from moneta_contracts.money import confidence_band
 from moneta_contracts.statements import ParsedLine, ParsedStatement
@@ -61,16 +63,19 @@ def stage_file(
     Returns:
         The batch counts.
     """
-    scope = _scope(db, account)
+    scope = scope_code(db, account)
     lines = upload.statement.lines
     norms = normalize_lines(str(account.id), lines)
-    proposed = _proposals(str(account.id), scope, lines, norms)
+    proposed = _proposals(str(account.id), scope, lines, norms, compile_active(db))
+    version = ruleset_version(db)
     chosen = fates(db, account.id, lines, norms)
     batch = _batch(account, user_id, upload, chosen, now)
     db.add(batch)
     db.flush()
     for index, fate in enumerate(chosen):
-        db.add(_row(batch.id, lines[index], norms[index], proposed[index], fate))
+        row = _row(batch.id, lines[index], norms[index], proposed[index], fate)
+        row.proposal_ruleset_version = version
+        db.add(row)
     db.flush()
     return StagedBatch(
         batch.id,
@@ -118,7 +123,7 @@ def existing_batch(db: DbSession, account_id: UUID, digest: bytes) -> UUID | Non
     return db.scalars(stmt).first()
 
 
-def _scope(db: DbSession, account: Account) -> str:
+def scope_code(db: DbSession, account: Account) -> str:
     """Return the account's default scope code.
 
     Returns:
@@ -137,6 +142,7 @@ def _proposals(
     scope: str,
     lines: list[ParsedLine],
     norms: list[NormalizedLine],
+    rules: CompiledRuleset,
 ) -> list[dict[str, object]]:
     """Propose a label for every line. Nothing is registered.
 
@@ -149,7 +155,7 @@ def _proposals(
     )
     data = PipelineInput(
         built,
-        compile_ruleset(()),
+        rules,
         (),
         None,
         {},

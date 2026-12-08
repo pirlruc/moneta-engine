@@ -11,6 +11,17 @@ def remember(version: str, model: MemoryModel) -> None:
     _MODELS[version] = model
 
 
+def current() -> MemoryModel | None:
+    """Return the model this process holds.
+
+    Returns:
+        The model, or None when nothing has been fitted here.
+    """
+    if not _MODELS:
+        return None
+    return next(iter(_MODELS.values()))
+
+
 def loaded(version: str) -> bool:
     """Return whether this process already holds that version."""
     return version in _MODELS

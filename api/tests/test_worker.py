@@ -88,6 +88,33 @@ def test_an_unknown_kind_is_dead() -> None:
         _wipe(db)
 
 
+def test_a_reclassify_job_for_a_missing_batch_finishes() -> None:
+    """Refreshing a batch that is not there does not register a line."""
+    now = datetime(2024, 6, 4, 6, 0, tzinfo=UTC)
+    with _db() as db:
+        _wipe(db)
+        payload = {
+            "batch_id": "00000000-0000-4000-8000-000000000099",
+            "ruleset_version": 1,
+        }
+        job = enqueue(db, "reclassify_staging", payload, now)
+        assert run_once(db, now) == job.id
+        assert job.status == "done"
+        _wipe(db)
+
+
+def test_a_reclassify_job_without_a_batch_is_dead() -> None:
+    """A payload that is not a batch id is refused."""
+    now = datetime(2024, 6, 4, 7, 0, tzinfo=UTC)
+    with _db() as db:
+        _wipe(db)
+        job = enqueue(db, "reclassify_staging", {"batch_id": "later"}, now)
+        assert run_once(db, now) == job.id
+        assert job.status == "dead"
+        assert job.last_error_code == "rejected"
+        _wipe(db)
+
+
 def test_a_retrain_finishes_without_writing_a_model_file() -> None:
     """An empty ledger completes the job and does not activate a model."""
     now = datetime(2024, 6, 5, 6, 0, tzinfo=UTC)
@@ -218,7 +245,9 @@ def _one(db: Session) -> Job:
 
 def _wipe(db: Session) -> None:
     """Remove the jobs and the counter this file created."""
-    db.execute(delete(Job).where(Job.kind.in_(("retrain_model", "parse_import"))))
+    db.execute(
+        delete(Job).where(Job.kind.in_(("retrain_model", "parse_import", "reclassify_staging")))
+    )
     db.execute(delete(Setting).where(Setting.key == "confirmations_since_retrain"))
     db.flush()
 

@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
+from moneta.jobs.refresh import queue_open_batches
 from moneta.ledger.outcome import Outcome
 from moneta.models import Rule, RuleGroup
 from moneta.rules.actor import Actor
@@ -32,6 +33,7 @@ def reorder(db: DbSession, actor: Actor, body: ReorderBody) -> Outcome:
         row = by_id[rule_id]
         row.priority = (index + 1) * _STEP
         bump(db, row, actor, "reorder", "reorder")
+    queue_open_batches(db, actor.now)
     return Outcome(200, None, {"updated": len(body.ordered_ids)})
 
 
@@ -51,6 +53,7 @@ def bulk_edit(db: DbSession, actor: Actor, body: BulkBody) -> Outcome:
     for row in rows:
         _one(row, body, actor)
         bump(db, row, actor, body.op, body.op)
+    queue_open_batches(db, actor.now)
     return Outcome(200, None, {"updated": len(rows)})
 
 
