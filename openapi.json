@@ -2593,6 +2593,214 @@
         }
       }
     },
+    "/api/v1/split-templates": {
+      "get": {
+        "summary": "List Templates",
+        "description": "List saved splits.\n\nReturns:\n    One page, or a problem response.",
+        "operationId": "list_templates_api_v1_split_templates_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Post Template",
+        "description": "Save a split. It does not register a line.\n\nReturns:\n    The template, or a problem response.",
+        "operationId": "post_template_api_v1_split_templates_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/split-templates:preview": {
+      "post": {
+        "summary": "Post Preview",
+        "description": "Apply a template to one amount. Nothing is registered.\n\nReturns:\n    The proposed parts, or a problem response.",
+        "operationId": "post_preview_api_v1_split_templates_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/split-templates/{template_id}": {
+      "patch": {
+        "summary": "Patch Template",
+        "description": "Rename a template or replace its parts.\n\nReturns:\n    The template, or a problem response.",
+        "operationId": "patch_template_api_v1_split_templates__template_id__patch",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplatePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove Template",
+        "description": "Remove a saved split.\n\nReturns:\n    An empty success, or a problem response.",
+        "operationId": "remove_template_api_v1_split_templates__template_id__delete",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ready": {
       "get": {
         "summary": "Ready",
@@ -2794,6 +3002,16 @@
             "maxItems": 20,
             "minItems": 1,
             "title": "Allocations"
+          },
+          "attestation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attestation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -2943,6 +3161,16 @@
               }
             ],
             "title": "Tags"
+          },
+          "attestation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attestation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -3100,6 +3328,74 @@
         ],
         "title": "ConfirmItem",
         "description": "One selected row and the hash the person was shown."
+      },
+      "FixedPart": {
+        "properties": {
+          "scope_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Scope Code"
+          },
+          "category_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Category Code"
+          },
+          "subcategory_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subcategory Code"
+          },
+          "beneficiary_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beneficiary Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Tags",
+            "default": []
+          },
+          "part": {
+            "type": "string",
+            "const": "fixed",
+            "title": "Part"
+          },
+          "minor": {
+            "type": "integer",
+            "title": "Minor",
+            "ge": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scope_code",
+          "category_code",
+          "part",
+          "minor"
+        ],
+        "title": "FixedPart",
+        "description": "A constant number of minor units, with the total's sign applied later."
       },
       "HTTPValidationError": {
         "properties": {
@@ -3517,6 +3813,140 @@
         "title": "PasswordBody",
         "description": "A password change. The new password must differ from the current one."
       },
+      "PercentPart": {
+        "properties": {
+          "scope_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Scope Code"
+          },
+          "category_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Category Code"
+          },
+          "subcategory_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subcategory Code"
+          },
+          "beneficiary_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beneficiary Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Tags",
+            "default": []
+          },
+          "part": {
+            "type": "string",
+            "const": "percent",
+            "title": "Part"
+          },
+          "bp": {
+            "type": "integer",
+            "title": "Bp",
+            "ge": 0,
+            "le": 10000
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scope_code",
+          "category_code",
+          "part",
+          "bp"
+        ],
+        "title": "PercentPart",
+        "description": "A share in basis points."
+      },
+      "PreviewBody": {
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "title": "Amount Minor"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FixedPart"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PercentPart"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RatioPart"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RemainderPart"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "part",
+                    "mapping": {
+                      "fixed": "#/components/schemas/FixedPart",
+                      "percent": "#/components/schemas/PercentPart",
+                      "ratio": "#/components/schemas/RatioPart",
+                      "remainder": "#/components/schemas/RemainderPart"
+                    }
+                  }
+                },
+                "type": "array",
+                "maxItems": 20,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount_minor"
+        ],
+        "title": "PreviewBody",
+        "description": "An amount and either a saved template or a part list."
+      },
       "ProfileDraft": {
         "properties": {
           "code": {
@@ -3586,6 +4016,136 @@
         ],
         "title": "ProposalEdit",
         "description": "A replacement proposal. The row stays in the inbox."
+      },
+      "RatioPart": {
+        "properties": {
+          "scope_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Scope Code"
+          },
+          "category_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Category Code"
+          },
+          "subcategory_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subcategory Code"
+          },
+          "beneficiary_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beneficiary Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Tags",
+            "default": []
+          },
+          "part": {
+            "type": "string",
+            "const": "ratio",
+            "title": "Part"
+          },
+          "weight": {
+            "type": "integer",
+            "title": "Weight",
+            "gt": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scope_code",
+          "category_code",
+          "part",
+          "weight"
+        ],
+        "title": "RatioPart",
+        "description": "A positive weight. The weights share whatever remains."
+      },
+      "RemainderPart": {
+        "properties": {
+          "scope_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Scope Code"
+          },
+          "category_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Category Code"
+          },
+          "subcategory_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subcategory Code"
+          },
+          "beneficiary_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beneficiary Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Tags",
+            "default": []
+          },
+          "part": {
+            "type": "string",
+            "const": "remainder",
+            "title": "Part"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scope_code",
+          "category_code",
+          "part"
+        ],
+        "title": "RemainderPart",
+        "description": "Whatever is left after the other parts. At most one per template."
       },
       "ScopeAttestation": {
         "properties": {
@@ -3807,6 +4367,114 @@
         ],
         "title": "TagKind",
         "description": "Free-form tag grouping."
+      },
+      "TemplateBody": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "parts": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/FixedPart"
+                },
+                {
+                  "$ref": "#/components/schemas/PercentPart"
+                },
+                {
+                  "$ref": "#/components/schemas/RatioPart"
+                },
+                {
+                  "$ref": "#/components/schemas/RemainderPart"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "part",
+                "mapping": {
+                  "fixed": "#/components/schemas/FixedPart",
+                  "percent": "#/components/schemas/PercentPart",
+                  "ratio": "#/components/schemas/RatioPart",
+                  "remainder": "#/components/schemas/RemainderPart"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Parts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "parts"
+        ],
+        "title": "TemplateBody",
+        "description": "A named split. The parts are checked before they are stored."
+      },
+      "TemplatePatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FixedPart"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PercentPart"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RatioPart"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RemainderPart"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "part",
+                    "mapping": {
+                      "fixed": "#/components/schemas/FixedPart",
+                      "percent": "#/components/schemas/PercentPart",
+                      "ratio": "#/components/schemas/RatioPart",
+                      "remainder": "#/components/schemas/RemainderPart"
+                    }
+                  }
+                },
+                "type": "array",
+                "maxItems": 20,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TemplatePatch",
+        "description": "A rename, a new part list, or both."
       },
       "TxnType": {
         "type": "string",

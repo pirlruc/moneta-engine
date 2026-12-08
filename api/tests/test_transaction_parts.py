@@ -3,7 +3,7 @@
 from fastapi.testclient import TestClient
 
 from import_support import _household
-from ledger_support import code_of, part, put_parts, register
+from ledger_support import code_of, joint_attestation, part, put_parts, register
 
 
 def test_a_bad_sum_is_refused(account: tuple[TestClient, str]) -> None:
@@ -19,7 +19,9 @@ def test_parts_can_be_replaced(account: tuple[TestClient, str]) -> None:
     """A replacement that sums to the line is stored."""
     with _household(account) as (client, _name, account_id):
         txn_id = register(client, account_id)
-        status, text = put_parts(client, txn_id, [part(-500), part(-550)])
+        status, text = put_parts(
+            client, txn_id, [part(-500), part(-550)], joint_attestation(client, -1050)
+        )
         assert status == 200
         assert text.count('"position"') == 2
 

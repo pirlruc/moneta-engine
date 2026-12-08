@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from auth_support import csrf
 from import_support import _CSV, _object
 from staging_flow import _pending, _stage
-from staging_support import allocations_of
+from staging_support import allocations_of, scope_id
 
 
 def register(client: TestClient, account_id: str) -> str:
@@ -26,6 +26,19 @@ def register(client: TestClient, account_id: str) -> str:
     )
     assert sent.status_code == 200, sent.text
     return _first(sent.text)
+
+
+def joint_attestation(client: TestClient, total: int) -> dict[str, object]:
+    """The summary for one line whose parts all sit on the seeded joint scope.
+
+    Returns:
+        The attestation document.
+    """
+    return {
+        "by_scope": [{"scope_id": scope_id(client, "joint"), "count": 1, "total_minor": total}],
+        "total_count": 1,
+        "total_minor": total,
+    }
 
 
 def part(amount: int) -> dict[str, object]:
@@ -69,13 +82,20 @@ def bulk(client: TestClient, body: Mapping[str, object]) -> tuple[int, str]:
     return call(client, "POST", "/api/v1/transactions:bulk-update", body)
 
 
-def put_parts(client: TestClient, txn_id: str, parts: list[dict[str, object]]) -> tuple[int, str]:
+def put_parts(
+    client: TestClient,
+    txn_id: str,
+    parts: list[dict[str, object]],
+    attestation: Mapping[str, object] | None = None,
+) -> tuple[int, str]:
     """Replace the parts of one line.
 
     Returns:
         The status code and the response text.
     """
     payload: dict[str, object] = {"allocations": parts}
+    if attestation is not None:
+        payload["attestation"] = dict(attestation)
     return call(client, "PUT", f"/api/v1/transactions/{txn_id}/allocations", payload)
 
 

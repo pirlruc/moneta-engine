@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from moneta_contracts.api import AllocationDraft
+from moneta_contracts.api import AllocationDraft, Attestation
 from moneta_contracts.enums import LinkType, TxnType
 from moneta_contracts.money import CurrencyCode, Minor
 from moneta_contracts.rules import Code
@@ -26,6 +26,7 @@ class AllocationReplace(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     allocations: Annotated[list[AllocationDraft], Field(min_length=1, max_length=20)]
+    attestation: Attestation | None = None
 
 
 class BulkUpdate(BaseModel):
@@ -38,6 +39,7 @@ class BulkUpdate(BaseModel):
     category_code: Code | None = None
     subcategory_code: Code | None = None
     tags: list[Code] | None = None
+    attestation: Attestation | None = None
 
     @model_validator(mode="after")
     def has_a_change(self) -> Self:
