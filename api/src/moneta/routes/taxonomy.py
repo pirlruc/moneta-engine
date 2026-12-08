@@ -23,6 +23,14 @@ from moneta.http import (
     saved,
 )
 from moneta.models import Allocation, Category, LegacyLabelMap, Subcategory
+from moneta.rules.actor import Actor
+from moneta.rules.guard import (
+    as_response,
+    hold,
+    rewrite_subcategory,
+    rules_for_category,
+    rules_for_subcategory,
+)
 from moneta.settings import Settings
 from moneta_contracts.enums import BudgetClass
 from moneta_contracts.labels import LocalizedLabel
@@ -37,6 +45,7 @@ class SubcategoryDraft(BaseModel):
 
     code: Code
     label: LocalizedLabel
+    active: bool | None = None
 
 
 class CategoryPatch(BaseModel):
@@ -157,7 +166,12 @@ def __add_categories_2(app: FastAPI, settings: Settings, open_db: Opener, now: C
     """Register one route."""
 
     @app.patch("/api/v1/categories/{category_id}")
-    def patch_category(category_id: UUID, body: CategoryPatch, request: Request) -> Response:
+    def patch_category(
+        category_id: UUID,
+        body: CategoryPatch,
+        request: Request,
+        disable_rules: bool = False,
+    ) -> Response:
         """Edit a category.
 
         Returns:
@@ -169,13 +183,22 @@ def __add_categories_2(app: FastAPI, settings: Settings, open_db: Opener, now: C
             row = db.get(Category, category_id)
             if row is None:
                 return missing()
-            refusal = _apply_category(row, body)
+            actor = Actor(UUID(user.id), now())
+            refusal = _apply_category(db, row, body, actor, disable=disable_rules)
             if refusal is not None:
+                db.rollback()
                 return refusal
             return saved(db, row, _category)
 
 
-def _apply_category(row: Category, body: CategoryPatch) -> JSONResponse | None:
+def _apply_category(
+    db: DbSession,
+    row: Category,
+    body: CategoryPatch,
+    actor: Actor,
+    *,
+    disable: bool,
+) -> JSONResponse | None:
     """Copy a category patch when the budget still matches the kind.
 
     Returns:
@@ -189,6 +212,10 @@ def _apply_category(row: Category, body: CategoryPatch) -> JSONResponse | None:
     row.budget_class = budget
     if body.sort is not None:
         row.sort = body.sort
+    if body.active is False and row.active:
+        blocked = hold(db, rules_for_category(db, row.code), actor, disable=disable)
+        if blocked is not None:
+            return as_response(blocked)
     if body.active is not None:
         row.active = body.active
     return None
@@ -224,7 +251,13 @@ def __add_subcategories_0(app: FastAPI, settings: Settings, open_db: Opener, now
         """
         if isinstance(user := require_user(request, open_db, settings, now), JSONResponse):
             return user
-        row = Subcategory(category_id=category_id, code=body.code, label=label_dump(body.label))
+        active = True if body.active is None else body.active
+        row = Subcategory(
+            category_id=category_id,
+            code=body.code,
+            label=label_dump(body.label),
+            active=active,
+        )
         with open_db() as db:
             if db.get(Category, category_id) is None:
                 return missing()
@@ -239,6 +272,7 @@ def __add_subcategories_1(app: FastAPI, settings: Settings, open_db: Opener, now
         subcategory_id: UUID,
         body: SubcategoryDraft,
         request: Request,
+        disable_rules: bool = False,
     ) -> Response:
         """Replace a subcategory code and label.
 
@@ -251,9 +285,38 @@ def __add_subcategories_1(app: FastAPI, settings: Settings, open_db: Opener, now
             row = db.get(Subcategory, subcategory_id)
             if row is None:
                 return missing()
-            row.code = body.code
-            row.label = label_dump(body.label)
+            actor = Actor(UUID(user.id), now())
+            refusal = _apply_subcategory(db, row, body, actor, disable=disable_rules)
+            if refusal is not None:
+                db.rollback()
+                return refusal
             return saved(db, row, _sub)
+
+
+def _apply_subcategory(
+    db: DbSession,
+    row: Subcategory,
+    body: SubcategoryDraft,
+    actor: Actor,
+    *,
+    disable: bool,
+) -> JSONResponse | None:
+    """Copy a subcategory patch, refusing a code an active rule still names.
+
+    Returns:
+        A problem response, or None when the row was updated.
+    """
+    if body.active is False and row.active:
+        category = db.get(Category, row.category_id)
+        code = "" if category is None else category.code
+        blocked = hold(db, rules_for_subcategory(db, code, row.code), actor, disable=disable)
+        if blocked is not None:
+            return as_response(blocked)
+    row.code = body.code
+    row.label = label_dump(body.label)
+    if body.active is not None:
+        row.active = body.active
+    return None
 
 
 def __add_subcategories_2(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
@@ -275,13 +338,19 @@ def __add_subcategories_2(app: FastAPI, settings: Settings, open_db: Opener, now
         if subcategory_id == body.into_id:
             return coded("merge_self")
         with open_db() as db:
-            merged = _merge(db, subcategory_id, body.into_id)
+            actor = Actor(UUID(user.id), now())
+            merged = _merge(db, subcategory_id, body.into_id, actor)
             if isinstance(merged, JSONResponse):
                 return merged
             return saved(db, merged, _sub)
 
 
-def _merge(db: DbSession, source_id: UUID, into_id: UUID) -> Subcategory | JSONResponse:
+def _merge(
+    db: DbSession,
+    source_id: UUID,
+    into_id: UUID,
+    actor: Actor,
+) -> Subcategory | JSONResponse:
     """Rewrite references and delete the source.
 
     Returns:
@@ -303,5 +372,8 @@ def _merge(db: DbSession, source_id: UUID, into_id: UUID) -> Subcategory | JSONR
         .where(LegacyLabelMap.subcategory_id == source_id)
         .values(subcategory_id=into_id)
     )
+    category = db.get(Category, source.category_id)
+    if category is not None:
+        rewrite_subcategory(db, category.code, source.code, target.code, actor)
     db.delete(source)
     return target
