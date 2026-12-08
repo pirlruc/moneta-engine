@@ -11,7 +11,17 @@ from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.orm import Session
 
 from auth_support import csrf, database_url, sign_in
-from moneta.models import Account, Allocation, AppUser, ImportBatch, ImportRow, Scope, Txn, TxnLink
+from moneta.models import (
+    Account,
+    Allocation,
+    AppUser,
+    AuditLog,
+    ImportBatch,
+    ImportRow,
+    Scope,
+    Txn,
+    TxnLink,
+)
 from moneta_contracts.statements import ParsedLine
 from moneta_ingest.fingerprint import row_fingerprint
 from moneta_ingest.normalize import description_norm
@@ -228,7 +238,9 @@ def _clear(account_id: str) -> None:
         if batches:
             db.execute(delete(ImportRow).where(ImportRow.batch_id.in_(batches)))
         if txn_ids:
+            db.execute(delete(AuditLog).where(AuditLog.entity_id.in_(txn_ids)))
             db.execute(delete(TxnLink).where(TxnLink.from_txn_id.in_(txn_ids)))
+            db.execute(delete(TxnLink).where(TxnLink.to_txn_id.in_(txn_ids)))
             db.execute(delete(Allocation).where(Allocation.txn_id.in_(txn_ids)))
             db.execute(delete(Txn).where(Txn.id.in_(txn_ids)))
         db.execute(delete(ImportBatch).where(ImportBatch.account_id == account_id))

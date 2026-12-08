@@ -27,6 +27,7 @@ from moneta.routes.imports import add_import_routes
 from moneta.routes.members import add_member_routes
 from moneta.routes.reference import add_reference_routes
 from moneta.routes.scopes import add_scope_routes
+from moneta.routes.staging import add_staging_routes
 from moneta.routes.taxonomy import add_taxonomy_routes
 from moneta.settings import Settings
 
@@ -114,6 +115,7 @@ def create_app(
     add_taxonomy_routes(app, settings, open_db, clock)
     add_reference_routes(app, settings, open_db, clock)
     add_import_routes(app, settings, open_db, clock)
+    add_staging_routes(app, settings, open_db, clock)
     app.get("/api/v1/ready")(_ready(open_db, settings, clock))
 
     @app.exception_handler(RequestValidationError)

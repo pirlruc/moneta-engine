@@ -205,6 +205,27 @@ def _document(proposal: PipelineProposal) -> dict[str, object]:
     }
 
 
+def _parts(proposal: dict[str, object]) -> list[dict[str, object]]:
+    """Return the allocation objects stored on a proposal.
+
+    Returns:
+        The allocations, dropping anything that is not an object.
+    """
+    raw = proposal.get("allocations")
+    if not isinstance(raw, list):
+        return []
+    return [item for item in raw if isinstance(item, dict)]
+
+
+def proposal_digest(allocations: list[dict[str, object]]) -> bytes:
+    """Hash the allocations a person is asked to confirm.
+
+    Returns:
+        The SHA-256 digest stored on the inbox row.
+    """
+    return hashlib.sha256(_canonical(allocations)).digest()
+
+
 def _canonical(allocations: list[dict[str, object]]) -> bytes:
     """Encode allocations in a stable order.
 
@@ -269,7 +290,7 @@ def _row(
         duplicate_of_txn_id=fate.duplicate_of_txn_id,
         duplicate_of_row_id=fate.duplicate_of_row_id,
         proposal=marked,
-        proposal_hash=bytes.fromhex(str(proposal["hash"])),
+        proposal_hash=proposal_digest(_parts(proposal)),
         confidence=Decimal(str(proposal["confidence"])),
         confidence_band=str(proposal["band"]),
         status=fate.status,
