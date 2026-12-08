@@ -2801,6 +2801,79 @@
         }
       }
     },
+    "/api/v1/model": {
+      "get": {
+        "summary": "Read Model",
+        "description": "Return the active run.\n\nReturns:\n    The metrics, or a problem response.",
+        "operationId": "read_model_api_v1_model_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/model:retrain": {
+      "post": {
+        "summary": "Queue Retrain",
+        "description": "Queue a retrain. The same queued request is returned again.\n\nReturns:\n    The job, or a problem response.",
+        "operationId": "queue_retrain_api_v1_model_retrain_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}": {
+      "get": {
+        "summary": "Read Job",
+        "description": "Return one job's status.\n\nReturns:\n    The job, or a problem response.",
+        "operationId": "read_job_api_v1_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ready": {
       "get": {
         "summary": "Ready",

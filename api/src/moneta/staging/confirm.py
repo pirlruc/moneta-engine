@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
+from moneta.jobs.schedule import after_confirm
 from moneta.models import (
     ImportRow,
 )
@@ -84,7 +85,9 @@ def _register(db: DbSession, rows: list[ImportRow], actor: _Actor) -> Verdict:
         if isinstance(txn_id, Verdict):
             return txn_id
         written.append(str(txn_id))
-    close_batches(db, {row.batch_id for row in rows})
+    batch_ids = {row.batch_id for row in rows}
+    close_batches(db, batch_ids)
+    after_confirm(db, actor.now, len(written), batch_ids)
     return Verdict(200, None, {"status": "confirmed", "txn_ids": written})
 
 
