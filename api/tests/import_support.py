@@ -18,6 +18,7 @@ from moneta.models import (
     AuditLog,
     ImportBatch,
     ImportRow,
+    ReclassifyItem,
     Scope,
     Txn,
     TxnLink,
@@ -228,6 +229,18 @@ def _batches(account_id: str) -> int:
         return int(db.scalar(stmt) or 0)
 
 
+def drop_lines(db: Session, txn_ids: list[UUID]) -> None:
+    """Delete lines and the rows that point at them."""
+    if not txn_ids:
+        return
+    db.execute(delete(ReclassifyItem).where(ReclassifyItem.txn_id.in_(txn_ids)))
+    db.execute(delete(AuditLog).where(AuditLog.entity_id.in_(txn_ids)))
+    db.execute(delete(TxnLink).where(TxnLink.from_txn_id.in_(txn_ids)))
+    db.execute(delete(TxnLink).where(TxnLink.to_txn_id.in_(txn_ids)))
+    db.execute(delete(Allocation).where(Allocation.txn_id.in_(txn_ids)))
+    db.execute(delete(Txn).where(Txn.id.in_(txn_ids)))
+
+
 def _clear(account_id: str) -> None:
     """Remove the rows this module inserted."""
     with _session() as db:
@@ -240,12 +253,7 @@ def _clear(account_id: str) -> None:
             txn_ids = list({*txn_ids, *mirrors})
         if batches:
             db.execute(delete(ImportRow).where(ImportRow.batch_id.in_(batches)))
-        if txn_ids:
-            db.execute(delete(AuditLog).where(AuditLog.entity_id.in_(txn_ids)))
-            db.execute(delete(TxnLink).where(TxnLink.from_txn_id.in_(txn_ids)))
-            db.execute(delete(TxnLink).where(TxnLink.to_txn_id.in_(txn_ids)))
-            db.execute(delete(Allocation).where(Allocation.txn_id.in_(txn_ids)))
-            db.execute(delete(Txn).where(Txn.id.in_(txn_ids)))
+        drop_lines(db, txn_ids)
         db.execute(delete(ImportBatch).where(ImportBatch.account_id == account_id))
         row = db.get(Account, account_id)
         scope_id = None if row is None else row.default_scope_id

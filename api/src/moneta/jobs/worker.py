@@ -13,18 +13,21 @@ from moneta.jobs.refresh import batch_of, refresh_batch
 from moneta.jobs.retrain import retrain
 from moneta.jobs.schedule import schedule_nightly
 from moneta.models import Job, ModelRun
+from moneta.runs.perform import perform
+from moneta.runs.prune import prune_runs
 
 _LEASE = timedelta(minutes=5)
 _Act = Callable[[DbSession, Job, datetime], None]
 
 
 def run_once(db: DbSession, now: datetime, act: _Act | None = None) -> UUID | None:
-    """Schedule the nightly retrain, restore a missing model, and run one due job.
+    """Schedule the nightly retrain, prune old previews, and run one due job.
 
     Returns:
         The job id, or None when nothing was due.
     """
     schedule_nightly(db, now)
+    prune_runs(db, now)
     _warmup(db, now)
     job = _claim(db, now)
     if job is None:
@@ -41,7 +44,7 @@ def run_once(db: DbSession, now: datetime, act: _Act | None = None) -> UUID | No
 
 
 def retrain_job(db: DbSession, job: Job, now: datetime) -> None:
-    """Run a retrain or refresh one open batch. Any other kind is refused.
+    """Run a retrain, refresh one batch, or apply a preview. Any other kind is refused.
 
     Raises:
         ValueError: The kind is not one this worker runs.
@@ -51,6 +54,9 @@ def retrain_job(db: DbSession, job: Job, now: datetime) -> None:
         return
     if job.kind == "reclassify_staging":
         _reclassify(db, job)
+        return
+    if job.kind == "apply_reclassify_run":
+        perform(db, job, now)
         return
     message = job.kind
     raise ValueError(message)

@@ -7,8 +7,8 @@ from sqlalchemy import create_engine, delete, select, update
 from sqlalchemy.orm import Session
 
 from auth_support import csrf, database_url
-from import_support import _object, _upload
-from moneta.models import Account, Allocation, AuditLog, ImportRow, Txn, TxnLink
+from import_support import _object, _upload, drop_lines
+from moneta.models import Account, ImportRow, Txn
 from staging_support import allocations_of, line_amount, scope_id
 
 
@@ -356,12 +356,7 @@ def _drop(account_id: str) -> None:
     engine = create_engine(database_url())
     with Session(engine) as db:
         txn_ids = list(db.scalars(select(Txn.id).where(Txn.account_id == account_id)))
-        if txn_ids:
-            db.execute(delete(AuditLog).where(AuditLog.entity_id.in_(txn_ids)))
-            db.execute(delete(TxnLink).where(TxnLink.from_txn_id.in_(txn_ids)))
-            db.execute(delete(TxnLink).where(TxnLink.to_txn_id.in_(txn_ids)))
-            db.execute(delete(Allocation).where(Allocation.txn_id.in_(txn_ids)))
-            db.execute(delete(Txn).where(Txn.id.in_(txn_ids)))
+        drop_lines(db, txn_ids)
         db.execute(delete(Account).where(Account.id == account_id))
         db.commit()
     engine.dispose()
