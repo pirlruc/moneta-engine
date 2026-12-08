@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from moneta.auth.throttle import LoginThrottle
 from moneta.auth.tokens import CSRF_COOKIE
-from moneta.models import AppUser
+from moneta.models import AppUser, AuditLog, Rule, RuleLint, RuleRevision, RuleStat
 from moneta.models.identity import Session as SessionRow
 from moneta.settings import Settings
 
@@ -115,7 +115,18 @@ def account(clock: Clock) -> Iterator[tuple[TestClient, str]]:
         yield client, username
     with Session(engine) as db:
         user = db.scalars(select(AppUser).where(AppUser.username == username)).one()
-        db.execute(delete(SessionRow).where(SessionRow.user_id == user.id))
-        db.execute(delete(AppUser).where(AppUser.id == user.id))
+        _drop_user(db, user.id)
         db.commit()
     engine.dispose()
+
+
+def _drop_user(db: Session, user_id: object) -> None:
+    """Remove the rows a rule edit leaves behind, then the user."""
+    owned = select(Rule.id).where(Rule.created_by == user_id)
+    db.execute(delete(RuleStat).where(RuleStat.rule_id.in_(owned)))
+    db.execute(delete(RuleLint).where(RuleLint.rule_id.in_(owned)))
+    db.execute(delete(RuleRevision).where(RuleRevision.rule_id.in_(owned)))
+    db.execute(delete(AuditLog).where(AuditLog.user_id == user_id))
+    db.execute(delete(Rule).where(Rule.created_by == user_id))
+    db.execute(delete(SessionRow).where(SessionRow.user_id == user_id))
+    db.execute(delete(AppUser).where(AppUser.id == user_id))

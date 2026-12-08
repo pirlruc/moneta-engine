@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session as DbSession
 
 from moneta.ledger.outcome import Outcome
 from moneta.models import SplitTemplate
+from moneta.rules.actor import Actor
+from moneta.rules.guard import hold, rules_for_template
 from moneta.templates.bodies import TemplateBody, TemplatePatch
 from moneta.templates.check import ready
 from moneta.templates.dump import part_json
@@ -49,8 +51,8 @@ def update_template(db: DbSession, template_id: UUID, body: TemplatePatch) -> Ou
     return Outcome(200, None, view(row))
 
 
-def delete_template(db: DbSession, template_id: UUID) -> Outcome:
-    """Remove a template. A rule that named it is a later slice.
+def delete_template(db: DbSession, template_id: UUID, actor: Actor, *, disable: bool) -> Outcome:
+    """Remove a template. An active rule that names it blocks the delete.
 
     Returns:
         An empty success, or a refusal.
@@ -58,6 +60,9 @@ def delete_template(db: DbSession, template_id: UUID) -> Outcome:
     row = db.get(SplitTemplate, template_id)
     if row is None:
         return Outcome(404, "not_found", {})
+    blocked = hold(db, rules_for_template(db, template_id), actor, disable=disable)
+    if blocked is not None:
+        return blocked
     db.delete(row)
     return Outcome(204, None, {})
 

@@ -10,6 +10,8 @@ from starlette.responses import JSONResponse, Response
 from moneta.errors import finish, problem
 from moneta.http import Bound, Clock, Opener, commit, load_page, require_user
 from moneta.ledger.outcome import Outcome
+from moneta.rules.actor import Actor
+from moneta.rules.guard import as_response
 from moneta.settings import Settings
 from moneta.templates.bodies import PreviewBody, TemplateBody, TemplatePatch
 from moneta.templates.preview import preview_template
@@ -95,13 +97,27 @@ def _add_writes(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         )
 
     @app.delete("/api/v1/split-templates/{template_id}", status_code=204)
-    def remove_template(template_id: UUID, request: Request) -> Response:
-        """Remove a saved split.
+    def remove_template(
+        template_id: UUID,
+        request: Request,
+        disable_rules: bool = False,
+    ) -> Response:
+        """Remove a saved split. A rule that names it can be disabled instead.
 
         Returns:
             An empty success, or a problem response.
         """
-        return _run(request, settings, open_db, now, lambda db: delete_template(db, template_id))
+        signed = require_user(request, open_db, settings, now)
+        if isinstance(signed, JSONResponse):
+            return signed
+        actor = Actor(UUID(signed.id), now())
+        return _run(
+            request,
+            settings,
+            open_db,
+            now,
+            lambda db: delete_template(db, template_id, actor, disable=disable_rules),
+        )
 
 
 def _run(
@@ -130,6 +146,9 @@ def _done(db: DbSession, outcome: Outcome) -> Response:
     Returns:
         The response.
     """
+    if outcome.code == "referenced_by_rules":
+        db.rollback()
+        return as_response(outcome)
     if outcome.code is not None:
         db.rollback()
         code = outcome.code
