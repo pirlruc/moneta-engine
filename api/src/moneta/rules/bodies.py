@@ -1,13 +1,14 @@
 """Rule and group payloads. A rule never confirms a line."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-_NAME = Field(min_length=1, max_length=120)
-_OPTIONAL_NAME = Field(default=None, min_length=1, max_length=120)
-_NOTE = Field(default=None, max_length=200)
+_Name = Annotated[str, Field(min_length=1, max_length=120)]
+_Note = Annotated[str, Field(max_length=200)]
+_Ids = Annotated[list[UUID], Field(min_length=1, max_length=500)]
+_Order = Annotated[list[UUID], Field(max_length=500)]
 
 
 class RuleBody(BaseModel):
@@ -15,14 +16,14 @@ class RuleBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = _NAME
+    name: _Name
     description: str | None = None
     group_id: UUID | None = None
     match: dict[str, object]
     action: dict[str, object]
     enabled: bool = True
     priority: int | None = None
-    change_note: str | None = _NOTE
+    change_note: _Note | None = None
 
 
 class RulePatch(BaseModel):
@@ -30,7 +31,7 @@ class RulePatch(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str | None = _OPTIONAL_NAME
+    name: _Name | None = None
     description: str | None = None
     group_id: UUID | None = None
     clear_group: bool = False
@@ -38,7 +39,7 @@ class RulePatch(BaseModel):
     action: dict[str, object] | None = None
     enabled: bool | None = None
     priority: int | None = None
-    change_note: str | None = _NOTE
+    change_note: _Note | None = None
 
 
 class ReorderBody(BaseModel):
@@ -47,7 +48,7 @@ class ReorderBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ruleset_version: int
-    ordered_ids: list[UUID] = Field(max_length=500)
+    ordered_ids: _Order
 
 
 class BulkBody(BaseModel):
@@ -55,7 +56,7 @@ class BulkBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    ids: list[UUID] = Field(min_length=1, max_length=500)
+    ids: _Ids
     op: Literal["enable", "disable", "archive", "move"]
     group_id: UUID | None = None
 
@@ -66,7 +67,7 @@ class RestoreBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: int
-    change_note: str | None = _NOTE
+    change_note: _Note | None = None
 
 
 class GroupBody(BaseModel):
@@ -74,7 +75,7 @@ class GroupBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = _NAME
+    name: _Name
     description: str | None = None
     sort: int = 0
     enabled: bool = True
@@ -85,7 +86,7 @@ class GroupPatch(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str | None = _OPTIONAL_NAME
+    name: _Name | None = None
     description: str | None = None
     sort: int | None = None
     enabled: bool | None = None

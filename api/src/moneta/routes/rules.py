@@ -1,6 +1,8 @@
 """Rule lifecycle. A rule pre-fills a proposal and does not register a line."""
 
 from collections.abc import Callable
+from typing import Annotated
+from urllib.parse import parse_qsl
 from uuid import UUID
 
 from fastapi import FastAPI, Header, Request
@@ -74,7 +76,7 @@ def _add_reads(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) ->
         Returns:
             One page, or a problem response.
         """
-        raw = {str(key): str(request.query_params[key]) for key in request.query_params}
+        raw = dict(parse_qsl(request.url.query, keep_blank_values=True))
         chosen = from_query(raw)
         if chosen is None or not origin_ok(chosen.origin):
             return problem(422, "invalid_body", _TITLES["invalid_body"])
@@ -144,7 +146,7 @@ def _add_edit(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> 
         rule_id: UUID,
         body: RulePatch,
         request: Request,
-        if_match: str | None = Header(default=None),
+        if_match: Annotated[str | None, Header()] = None,
     ) -> Response:
         """Edit a rule when If-Match is its current version.
 

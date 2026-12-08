@@ -1,10 +1,11 @@
 """Edges of the rule list, the patch, and the taxonomy references."""
 
-from types import SimpleNamespace
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from moneta.models import Rule
 from moneta.rules.document import _whole
 from moneta.rules.revisions import _apply, _mapping
 from rule_lifecycle_support import (
@@ -27,16 +28,21 @@ def test_a_partial_snapshot_keeps_the_fields_it_can_read() -> None:
     """A revision snapshot that is missing or mistyped does not raise."""
     assert _whole(True) == 0
     assert _whole("no") == 0
-    row = SimpleNamespace(
+    now = datetime(2024, 1, 2, tzinfo=UTC)
+    user = uuid4()
+    row = Rule(
         name="regra",
         description=None,
-        group_id=None,
         priority=10,
         enabled=True,
         match={},
         action={},
         origin="manual",
-        archived_at=None,
+        version=1,
+        created_by=user,
+        updated_by=user,
+        created_at=now,
+        updated_at=now,
     )
     _apply(row, {})
     _apply(row, _full_snapshot())
