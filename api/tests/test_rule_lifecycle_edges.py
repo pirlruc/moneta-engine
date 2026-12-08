@@ -34,6 +34,12 @@ def _twice(client: TestClient, rule_id: str) -> None:
     again, body = call(client, "POST", f"/api/v1/rules/{other}:archive")
     assert again == 409
     assert code_of(body) == "conflict"
+    _bulk_gaps(client, rule_id)
+    _archive(client, rule_id)
+
+
+def _bulk_gaps(client: TestClient, rule_id: str) -> None:
+    """A missing id and a move without a group are refused."""
     missing, refused = call(
         client,
         "POST",
@@ -42,15 +48,9 @@ def _twice(client: TestClient, rule_id: str) -> None:
     )
     assert missing == 404
     assert code_of(refused) == "not_found"
-    moved, denied = call(
-        client,
-        "POST",
-        "/api/v1/rules:bulk",
-        {"ids": [rule_id], "op": "move"},
-    )
+    moved, denied = call(client, "POST", "/api/v1/rules:bulk", {"ids": [rule_id], "op": "move"})
     assert moved == 422
     assert code_of(denied) == "rule_reference_invalid"
-    _archive(client, rule_id)
 
 
 def _bad_action(client: TestClient) -> None:

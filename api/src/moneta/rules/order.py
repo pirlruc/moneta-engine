@@ -1,5 +1,7 @@
 """Reorder and bulk-edit rules. Priorities are rewritten in one transaction."""
 
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
@@ -40,20 +42,44 @@ def bulk_edit(db: DbSession, actor: Actor, body: BulkBody) -> Outcome:
         The count, or a refusal.
     """
     lock_ruleset(db)
-    rows: list[Rule] = []
-    for rule_id in body.ids:
-        row = db.get(Rule, rule_id)
-        if row is None:
-            return Outcome(404, "not_found", {})
-        rows.append(row)
-    if body.op == "move" and not _group(db, body):
-        return Outcome(422, "rule_reference_invalid", {})
-    if body.op == "archive" and any(row.archived_at is not None for row in rows):
-        return Outcome(409, "conflict", {})
+    rows = _rows(db, body.ids)
+    if isinstance(rows, Outcome):
+        return rows
+    refused = _ready(db, body, rows)
+    if refused is not None:
+        return refused
     for row in rows:
         _one(row, body, actor)
         bump(db, row, actor, body.op, body.op)
     return Outcome(200, None, {"updated": len(rows)})
+
+
+def _rows(db: DbSession, ids: list[UUID]) -> list[Rule] | Outcome:
+    """Load every listed rule.
+
+    Returns:
+        The rules, or a 404.
+    """
+    rows: list[Rule] = []
+    for rule_id in ids:
+        row = db.get(Rule, rule_id)
+        if row is None:
+            return Outcome(404, "not_found", {})
+        rows.append(row)
+    return rows
+
+
+def _ready(db: DbSession, body: BulkBody, rows: list[Rule]) -> Outcome | None:
+    """Refuse a move without a group, or an archive of an archived rule.
+
+    Returns:
+        A refusal, or None.
+    """
+    if body.op == "move" and not _group(db, body):
+        return Outcome(422, "rule_reference_invalid", {})
+    if body.op == "archive" and any(row.archived_at is not None for row in rows):
+        return Outcome(409, "conflict", {})
+    return None
 
 
 def _group(db: DbSession, body: BulkBody) -> bool:

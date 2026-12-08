@@ -172,13 +172,35 @@ def _apply(db: DbSession, row: Rule, body: RulePatch) -> Outcome | None:
     Returns:
         A refusal, or None.
     """
-    if body.match is not None or body.action is not None:
-        match = body.match if body.match is not None else row.match
-        action = body.action if body.action is not None else row.action
-        built = _build(db, match, action)
-        if isinstance(built, Outcome):
-            return built
-        row.match, row.action = built
+    refusal = _replace(db, row, body)
+    if refusal is not None:
+        return refusal
+    return _refs(db, row, body)
+
+
+def _replace(db: DbSession, row: Rule, body: RulePatch) -> Outcome | None:
+    """Replace the match or the action when the patch names one.
+
+    Returns:
+        A refusal, or None.
+    """
+    if body.match is None and body.action is None:
+        return None
+    match = row.match if body.match is None else body.match
+    action = row.action if body.action is None else body.action
+    built = _build(db, match, action)
+    if isinstance(built, Outcome):
+        return built
+    row.match, row.action = built
+    return None
+
+
+def _refs(db: DbSession, row: Rule, body: RulePatch) -> Outcome | None:
+    """Refuse a missing group or a taken priority, then copy the scalars.
+
+    Returns:
+        A refusal, or None.
+    """
     if body.group_id is not None and db.get(RuleGroup, body.group_id) is None:
         return Outcome(422, "rule_reference_invalid", {})
     if body.priority is not None and not _free(db, body.priority, row.id):

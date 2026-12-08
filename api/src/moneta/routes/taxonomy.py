@@ -212,12 +212,32 @@ def _apply_category(
     row.budget_class = budget
     if body.sort is not None:
         row.sort = body.sort
-    if body.active is False and row.active:
-        blocked = hold(db, rules_for_category(db, row.code), actor, disable=disable)
-        if blocked is not None:
-            return as_response(blocked)
+    held = _retire(db, row, body, actor, disable=disable)
+    if held is not None:
+        return held
     if body.active is not None:
         row.active = body.active
+    return None
+
+
+def _retire(
+    db: DbSession,
+    row: Category,
+    body: CategoryPatch,
+    actor: Actor,
+    *,
+    disable: bool,
+) -> JSONResponse | None:
+    """Disable the rules that name a category being deactivated.
+
+    Returns:
+        A problem response, or None when the category may change.
+    """
+    if body.active is not False or not row.active:
+        return None
+    blocked = hold(db, rules_for_category(db, row.code), actor, disable=disable)
+    if blocked is not None:
+        return as_response(blocked)
     return None
 
 

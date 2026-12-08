@@ -60,6 +60,11 @@ def _bad_patch(client: TestClient, rule_id: str, _priority: int) -> None:
     assert taken == 409
     assert code_of(refused) == "conflict"
     _archive(client, other)
+    _zero(client)
+
+
+def _zero(client: TestClient) -> None:
+    """Priority zero is not a place in the order."""
     zero = _rule(f"regra {_token()}")
     zero["priority"] = 0
     status, conflict = call(client, "POST", "/api/v1/rules", zero)

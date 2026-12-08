@@ -108,6 +108,11 @@ def _history(client: TestClient, rule_id: str) -> None:
     )
     assert unknown == 404
     assert code_of(refused) == "not_found"
+    _bad_limit(client)
+
+
+def _bad_limit(client: TestClient) -> None:
+    """A limit that is not a number is refused."""
     limited, page = call(client, "GET", "/api/v1/rules", params={"limit": "no"})
     assert limited == 422
     assert code_of(page) == "invalid_body"
