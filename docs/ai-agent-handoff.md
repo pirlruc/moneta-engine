@@ -36,7 +36,7 @@
 | P3 T4 | Merged to `main` in pull request #31 (`2895848`). `match_history` proposes a label or a stable split when three lines of the same merchant and sign share it at 80 percent. `train_model` fits two logistic-regression heads in memory and does not pickle them. `evaluate_samples` holds out the last six months and keeps the high-confidence threshold at or above 0.85. A proposal does not register a line. |
 | P3 T5 | Merged to `main` in pull request #33 (`dbf1b0a`). `classify_batch` runs linkers, then rules, then history, then the model, then the account default. The first decisive step wins. An explanation is present only when the caller asks for one. A proposal does not register a line. |
 | P4 T1 | Merged to `main` in pull request #35 (`26da215`). `POST /api/v1/imports` stages a file in the inbox. The same file hash is `already_imported`. A registered or pending fingerprint is skipped. A close ledger line stays pending with a warning. `POST /api/v1/imports/{id}:revert` discards the inbox rows and this batch's registered lines, and refuses when one was edited after confirmation. The file bytes are not stored. Nothing is registered by the upload. |
-| P4 T1b | On this branch. `GET /api/v1/staging/rows` and `GET /api/v1/staging/summary` read the inbox. `PATCH` replaces a proposal and recomputes its hash. `POST /api/v1/staging/rows/{id}:confirm` registers the row, and every pending member of its confirmation group, when the hash matches. `POST /api/v1/staging:confirm` does the same for up to 200 rows and refuses `attestation_mismatch`. Skip and reopen do not register a line. A stale hash is `proposal_changed`. An unknown scope is `scope_required`. A withdrawal also writes the cash-account mirror. |
+| P4 T1b | Merged to `main` in pull request #37 (`f4655d5`). `GET /api/v1/staging/rows` and `GET /api/v1/staging/summary` read the inbox. `PATCH` replaces a proposal and recomputes its hash. `POST /api/v1/staging/rows/{id}:confirm` registers the row, and every pending member of its confirmation group, when the hash matches. `POST /api/v1/staging:confirm` does the same for up to 200 rows and refuses `attestation_mismatch`. Skip and reopen do not register a line. A stale hash is `proposal_changed`. An unknown scope is `scope_required`. A withdrawal also writes the cash-account mirror. |
 
 ## Commands
 
@@ -122,7 +122,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #34 merged the pipeline handoff onto `main` (`e5d22b4`).
 - Pull request #35 merged the import inbox onto `main` (`26da215`). An upload is staged. The same file is refused, an exact line is skipped, and a close line stays pending. Revert discards the inbox and this batch's registered lines. The upload does not register a line.
 - Pull request #36 merged the import handoff onto `main` (`b59cf64`).
-- Confirm registers a staged row when the proposal hash matches, and a bulk confirm checks the per-scope attestation. Skip and reopen do not register a line.
+- Pull request #37 merged inbox confirmation onto `main` (`f4655d5`). Confirm registers a staged row when the proposal hash matches, and a bulk confirm checks the per-scope attestation. Skip and reopen do not register a line.
 
 ## Auth notes
 
