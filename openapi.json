@@ -1539,6 +1539,426 @@
         }
       }
     },
+    "/api/v1/staging/rows": {
+      "get": {
+        "summary": "List Inbox",
+        "description": "List inbox rows. A confirmation group is returned together.\n\nReturns:\n    One page, or a problem response.",
+        "operationId": "list_inbox_api_v1_staging_rows_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "batch_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "confidence_band",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confidence Band"
+            }
+          },
+          {
+            "name": "account_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Ids"
+            }
+          },
+          {
+            "name": "scope_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope Ids"
+            }
+          },
+          {
+            "name": "is_default_scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Default Scope"
+            }
+          },
+          {
+            "name": "possible_duplicate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Possible Duplicate"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staging/summary": {
+      "get": {
+        "summary": "Inbox Summary",
+        "description": "Count pending rows by batch, scope, and month.\n\nReturns:\n    The summary, or a problem response.",
+        "operationId": "inbox_summary_api_v1_staging_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staging/rows/{row_id}": {
+      "patch": {
+        "summary": "Patch Row",
+        "description": "Replace a proposal before it is confirmed.\n\nReturns:\n    The row, or a problem response.",
+        "operationId": "patch_row_api_v1_staging_rows__row_id__patch",
+        "parameters": [
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Row Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staging/rows/{row_id}:confirm": {
+      "post": {
+        "summary": "Confirm Row",
+        "description": "Register one row, or its confirmation group, in the ledger.\n\nReturns:\n    The transaction ids, or a refusal.",
+        "operationId": "confirm_row_api_v1_staging_rows__row_id__confirm_post",
+        "parameters": [
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Row Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staging:confirm": {
+      "post": {
+        "summary": "Confirm Page",
+        "description": "Register a page of rows when the attestation matches.\n\nReturns:\n    The transaction ids, or a refusal.",
+        "operationId": "confirm_page_api_v1_staging_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staging/rows:skip": {
+      "post": {
+        "summary": "Skip",
+        "description": "Set rows aside without registering them.\n\nReturns:\n    The count, or a problem response.",
+        "operationId": "skip_api_v1_staging_rows_skip_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staging/rows/{row_id}:reopen": {
+      "post": {
+        "summary": "Reopen",
+        "description": "Return a skipped row to pending.\n\nReturns:\n    The row, or a problem response.",
+        "operationId": "reopen_api_v1_staging_rows__row_id__reopen_post",
+        "parameters": [
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Row Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ready": {
       "get": {
         "summary": "Ready",
@@ -1653,6 +2073,126 @@
         "title": "AliasDraft",
         "description": "A merchant rewrite. The pattern is stored, not compiled."
       },
+      "AllocationDraft": {
+        "properties": {
+          "scope_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Scope Code"
+          },
+          "category_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Category Code"
+          },
+          "subcategory_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subcategory Code"
+          },
+          "beneficiary_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beneficiary Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Tags",
+            "default": []
+          },
+          "amount_minor": {
+            "type": "integer",
+            "title": "Amount Minor"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AllocationSource"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scope_code",
+          "category_code",
+          "amount_minor",
+          "source"
+        ],
+        "title": "AllocationDraft",
+        "description": "One labelled part of a line. The parts of a line sum to its amount."
+      },
+      "AllocationSource": {
+        "type": "string",
+        "enum": [
+          "rule",
+          "history",
+          "model",
+          "manual",
+          "legacy",
+          "inherited",
+          "template"
+        ],
+        "title": "AllocationSource",
+        "description": "Where an allocation's labels came from."
+      },
+      "Attestation": {
+        "properties": {
+          "by_scope": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeAttestation"
+            },
+            "type": "array",
+            "title": "By Scope"
+          },
+          "total_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Count"
+          },
+          "total_minor": {
+            "type": "integer",
+            "title": "Total Minor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "by_scope",
+          "total_count",
+          "total_minor"
+        ],
+        "title": "Attestation",
+        "description": "The summary a person confirmed before a bulk change."
+      },
       "BudgetClass": {
         "type": "string",
         "enum": [
@@ -1662,6 +2202,30 @@
         ],
         "title": "BudgetClass",
         "description": "The two spending rates, plus none for non-expense categories."
+      },
+      "BulkConfirm": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConfirmItem"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "attestation": {
+            "$ref": "#/components/schemas/Attestation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "attestation"
+        ],
+        "title": "BulkConfirm",
+        "description": "A page of rows and the per-scope summary the dialog showed."
       },
       "CategoryDraft": {
         "properties": {
@@ -1760,6 +2324,56 @@
         "type": "object",
         "title": "CategoryPatch",
         "description": "Fields a category edit may change."
+      },
+      "ConfirmBody": {
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationDraft"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Allocations"
+          },
+          "proposal_hash": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Proposal Hash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocations",
+          "proposal_hash"
+        ],
+        "title": "ConfirmBody",
+        "description": "The allocations the person saw, and the hash of that proposal."
+      },
+      "ConfirmItem": {
+        "properties": {
+          "row_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Row Id"
+          },
+          "proposal_hash": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Proposal Hash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "row_id",
+          "proposal_hash"
+        ],
+        "title": "ConfirmItem",
+        "description": "One selected row and the hash the person was shown."
       },
       "HTTPValidationError": {
         "properties": {
@@ -2101,6 +2715,53 @@
         "title": "ProfileDraft",
         "description": "A saved parser. Options are string pairs."
       },
+      "ProposalEdit": {
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationDraft"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Allocations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocations"
+        ],
+        "title": "ProposalEdit",
+        "description": "A replacement proposal. The row stays in the inbox."
+      },
+      "ScopeAttestation": {
+        "properties": {
+          "scope_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scope Id"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          },
+          "total_minor": {
+            "type": "integer",
+            "title": "Total Minor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scope_id",
+          "count",
+          "total_minor"
+        ],
+        "title": "ScopeAttestation",
+        "description": "How many selected lines, and their total, fall in one scope."
+      },
       "ScopeDraft": {
         "properties": {
           "code": {
@@ -2210,6 +2871,37 @@
         ],
         "title": "SharesBody",
         "description": "The shares that replace one date."
+      },
+      "SkipBody": {
+        "properties": {
+          "row_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Row Ids"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "duplicate",
+              "not_ours",
+              "other"
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "row_ids",
+          "reason"
+        ],
+        "title": "SkipBody",
+        "description": "Rows the person set aside, and why."
       },
       "SubcategoryDraft": {
         "properties": {
