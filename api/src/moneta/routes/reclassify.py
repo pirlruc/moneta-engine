@@ -159,7 +159,8 @@ def _page(
     signed = require_user(bound.request, bound.open_db, bound.settings, bound.now)
     if isinstance(signed, JSONResponse):
         return signed
-    actor = Actor(UUID(signed.id), bound.now())
+    user_id = UUID(signed.id)
+    actor = Actor(user_id, bound.now())
     with bound.open_db() as db:
         return _sent(db, action(db, actor, parsed, _limit(params), params))
 
@@ -173,7 +174,8 @@ def _run(bound: Bound, action: _Action) -> Response:
     signed = require_user(bound.request, bound.open_db, bound.settings, bound.now)
     if isinstance(signed, JSONResponse):
         return signed
-    actor = Actor(UUID(signed.id), bound.now())
+    user_id = UUID(signed.id)
+    actor = Actor(user_id, bound.now())
     with bound.open_db() as db:
         return _sent(db, action(db, actor))
 

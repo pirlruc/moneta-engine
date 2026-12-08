@@ -99,7 +99,7 @@ def _opened(client: TestClient, account_id: str, txn_id: str) -> tuple[str, str]
 def _skip(run_id: str) -> None:
     """Apply a selection that does not include the previewed line."""
     with _db() as db:
-        payload = {"run_id": run_id, "txn_ids": str(uuid4())}
+        payload: dict[str, object] = {"run_id": run_id, "txn_ids": str(uuid4())}
         perform(db, queued_job("apply_reclassify_run", payload, _WHEN), _WHEN)
 
 
@@ -114,7 +114,7 @@ def _spoil(run_id: str) -> None:
 
 def _fail(run_id: str, txn_id: str) -> None:
     """Write the spoiled preview and the empty-parent paths."""
-    payload = {"run_id": run_id, "txn_ids": txn_id}
+    payload: dict[str, object] = {"run_id": run_id, "txn_ids": txn_id}
     with _db() as db:
         _raise(db, payload)
         run = db.get(ReclassifyRun, UUID(run_id))
