@@ -1,6 +1,5 @@
 """Refusals and inbox filters. A refusal does not register a line."""
 
-
 from fastapi.testclient import TestClient
 
 from import_support import _CSV, _EXTRA, _household, _txn_count
