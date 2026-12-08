@@ -10,6 +10,7 @@ from starlette.responses import JSONResponse, Response
 
 from moneta.errors import finish, problem
 from moneta.http import Clock, Opener, commit, require_user
+from moneta.jobs.refresh import refresh_batch
 from moneta.models import Account
 from moneta.settings import Settings
 from moneta.staging.receive import form_fields, limited_body
@@ -35,6 +36,7 @@ def add_import_routes(app: FastAPI, settings: Settings, open_db: Opener, now: Cl
     register(FileKind.CSV, parse_bankinter_csv)
     _add_upload(app, settings, open_db, now)
     _add_revert(app, settings, open_db, now)
+    _add_reclassify(app, settings, open_db, now)
 
 
 def _add_upload(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
@@ -78,6 +80,29 @@ def _add_revert(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         if refused is not None:
             return problem(409, "conflict", "That value is already in use.")
         return finish(JSONResponse({"id": str(batch_id), "status": "reverted"}))
+
+
+def _add_reclassify(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
+    """Register the inbox refresh. It does not register a line."""
+
+    @app.post("/api/v1/imports/{batch_id}:reclassify")
+    def reclassify(batch_id: UUID, request: Request) -> Response:
+        """Recompute pending proposals the person has not edited.
+
+        Returns:
+            How many rows changed, or a missing batch.
+        """
+        signed = require_user(request, open_db, settings, now)
+        if isinstance(signed, JSONResponse):
+            return signed
+        with open_db() as db:
+            updated = refresh_batch(db, batch_id)
+            if updated is None:
+                return problem(404, "not_found", "Not found.")
+            refused = commit(db)
+        if refused is not None:
+            return problem(409, "conflict", "That value is already in use.")
+        return finish(JSONResponse({"updated": updated}))
 
 
 def _stored(open_db: Opener, user_id: UUID, body: bytes, content_type: str, now: Clock) -> Response:

@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
+from moneta.jobs.refresh import queue_open_batches
 from moneta.ledger.outcome import Outcome
 from moneta.models import Rule, RuleRevision
 from moneta.rules.actor import Actor
@@ -54,6 +55,7 @@ def restore_revision(db: DbSession, actor: Actor, rule_id: UUID, body: RestoreBo
     _apply(rule, found.snapshot)
     note = body.change_note if body.change_note is not None else "restore"
     bump(db, rule, actor, note, "restore")
+    queue_open_batches(db, actor.now)
     return Outcome(200, None, view(db, rule))
 
 
