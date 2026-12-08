@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.exc import OperationalError
@@ -10,10 +11,12 @@ from sqlalchemy.orm import Session
 
 from auth_support import database_url
 from moneta.cli import main
+from moneta.jobs.memory import reset_memory
 from moneta.jobs.queue import enqueue
+from moneta.jobs.retrain import _save, _Stored, _weight
 from moneta.jobs.schedule import after_confirm, schedule_nightly
 from moneta.jobs.worker import backoff, run_once
-from moneta.models import Job, Setting
+from moneta.models import Job, ModelRun, Setting
 
 
 def test_twenty_confirmations_wait_and_then_reset() -> None:
@@ -112,6 +115,64 @@ def test_a_transport_failure_is_requeued() -> None:
         assert found.last_error_code == "transport"
         assert found.attempts == 1
         _wipe(db)
+
+
+def test_a_saved_run_is_kept_when_the_version_returns() -> None:
+    """Saving the same version again activates it, and a zero line amount weighs one."""
+    now = datetime(2024, 6, 9, tzinfo=UTC)
+    with _db() as db:
+        assert _weight(5, 0) == Decimal(1)
+        stored = _Stored("v-cover", 2, {"skipped": "time_split"}, {}, True)
+        _save(db, now, stored)
+        _save(db, now, stored)
+        _save(db, now, _Stored("v-cover", 2, {"skipped": "time_split"}, {}, False))
+        db.execute(delete(ModelRun).where(ModelRun.version == "v-cover"))
+
+
+def test_a_blank_counter_and_a_zero_count_are_harmless() -> None:
+    """A missing number starts at zero, and a batch that is still open does not queue."""
+    now = datetime(2024, 6, 10, 12, tzinfo=UTC)
+    with _db() as db:
+        _wipe(db)
+        db.add(Setting(key="confirmations_since_retrain", value="nope"))
+        db.flush()
+        after_confirm(db, now, 0, set())
+        after_confirm(db, now, 1, set())
+        assert _queued(db) == 0
+        _wipe(db)
+
+
+def test_an_active_model_missing_from_memory_is_rebuilt() -> None:
+    """Startup retrains when the active version is not in this process."""
+    now = datetime(2024, 6, 11, 4, tzinfo=UTC)
+    with _db() as db:
+        _wipe(db)
+        db.add(
+            ModelRun(
+                version="v-warm",
+                trained_at=now,
+                n_samples=0,
+                metrics={},
+                thresholds={},
+                active=True,
+            )
+        )
+        db.flush()
+        reset_memory()
+        assert run_once(db, now) is None
+        db.execute(delete(ModelRun).where(ModelRun.version == "v-warm"))
+        _wipe(db)
+
+
+def test_a_rolled_back_claim_with_no_row_stops() -> None:
+    """A transport error before the job is committed has nothing to retry."""
+    now = datetime(2024, 6, 12, 4, tzinfo=UTC)
+    with _db() as db:
+        _wipe(db)
+        job = enqueue(db, "retrain_model", {"reason": "manual"}, now)
+        job_id = job.id
+        run_once(db, now, _down)
+        assert db.get(Job, job_id) is None
 
 
 def test_worker_is_the_only_command() -> None:
