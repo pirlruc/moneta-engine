@@ -246,7 +246,11 @@ def _one(db: Session) -> Job:
 def _wipe(db: Session) -> None:
     """Remove the jobs and the counter this file created."""
     db.execute(
-        delete(Job).where(Job.kind.in_(("retrain_model", "parse_import", "reclassify_staging")))
+        delete(Job).where(
+            Job.kind.in_(
+                ("retrain_model", "parse_import", "reclassify_staging", "apply_reclassify_run")
+            )
+        )
     )
     db.execute(delete(Setting).where(Setting.key == "confirmations_since_retrain"))
     db.flush()

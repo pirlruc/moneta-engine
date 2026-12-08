@@ -8,12 +8,21 @@ from uuid import uuid4
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, select
+from sqlalchemy import create_engine, delete, select, update
 from sqlalchemy.orm import Session
 
 from moneta.auth.throttle import LoginThrottle
 from moneta.auth.tokens import CSRF_COOKIE
-from moneta.models import AppUser, AuditLog, Rule, RuleLint, RuleRevision, RuleStat
+from moneta.models import (
+    Allocation,
+    AppUser,
+    AuditLog,
+    ReclassifyRun,
+    Rule,
+    RuleLint,
+    RuleRevision,
+    RuleStat,
+)
 from moneta.models.identity import Session as SessionRow
 from moneta.settings import Settings
 
@@ -127,6 +136,12 @@ def _drop_user(db: Session, user_id: object) -> None:
     db.execute(delete(RuleLint).where(RuleLint.rule_id.in_(owned)))
     db.execute(delete(RuleRevision).where(RuleRevision.rule_id.in_(owned)))
     db.execute(delete(AuditLog).where(AuditLog.user_id == user_id))
+    db.execute(delete(ReclassifyRun).where(ReclassifyRun.created_by == user_id))
+    db.execute(
+        update(Allocation)
+        .where(Allocation.rule_id.in_(owned))
+        .values(rule_id=None, rule_version=None)
+    )
     db.execute(delete(Rule).where(Rule.created_by == user_id))
     db.execute(delete(SessionRow).where(SessionRow.user_id == user_id))
     db.execute(delete(AppUser).where(AppUser.id == user_id))

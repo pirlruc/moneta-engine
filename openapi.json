@@ -3442,6 +3442,240 @@
         }
       }
     },
+    "/api/v1/reclassify-runs": {
+      "get": {
+        "summary": "Listed",
+        "description": "List previews.\n\nReturns:\n    One page.",
+        "operationId": "listed_api_v1_reclassify_runs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Preview",
+        "description": "Store a preview. Registered lines are not changed.\n\nReturns:\n    The preview.",
+        "operationId": "preview_api_v1_reclassify_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reclassify-runs/{run_id}": {
+      "get": {
+        "summary": "One",
+        "description": "Return one preview.\n\nReturns:\n    The preview.",
+        "operationId": "one_api_v1_reclassify_runs__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reclassify-runs/{run_id}/items": {
+      "get": {
+        "summary": "Items",
+        "description": "Return the lines a preview would change.\n\nReturns:\n    One page.",
+        "operationId": "items_api_v1_reclassify_runs__run_id__items_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reclassify-runs/{run_id}:apply": {
+      "post": {
+        "summary": "Apply",
+        "description": "Queue the accepted lines when the preview is still current.\n\nReturns:\n    The job, or a refusal.",
+        "operationId": "apply_api_v1_reclassify_runs__run_id__apply_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reclassify-runs/{run_id}:revert": {
+      "post": {
+        "summary": "Revert",
+        "description": "Restore lines that still match the applied preview.\n\nReturns:\n    How many lines were restored.",
+        "operationId": "revert_api_v1_reclassify_runs__run_id__revert_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/rules:validate": {
       "post": {
         "summary": "Validate",
@@ -3938,6 +4172,44 @@
         ],
         "title": "AllocationSource",
         "description": "Where an allocation's labels came from."
+      },
+      "ApplyBody": {
+        "properties": {
+          "accept_label_changes": {
+            "type": "boolean",
+            "title": "Accept Label Changes",
+            "default": false
+          },
+          "accepted_scope_change_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Scope Change Ids"
+          },
+          "attestation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attestation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ApplyBody",
+        "description": "Which previewed lines a person accepted."
       },
       "Attestation": {
         "properties": {
@@ -5447,6 +5719,41 @@
         "title": "RulePatch",
         "description": "Fields a rule edit may change. `If-Match` carries the version."
       },
+      "RunBody": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "ruleset"
+            ],
+            "title": "Kind"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/Window"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "filter"
+        ],
+        "title": "RunBody",
+        "description": "A request to preview rule changes on registered lines."
+      },
       "ScopeAttestation": {
         "properties": {
           "scope_id": {
@@ -5940,6 +6247,48 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Window": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          },
+          "account_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Ids"
+          },
+          "include_manual": {
+            "type": "boolean",
+            "title": "Include Manual",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "Window",
+        "description": "The registered lines a preview may consider."
       }
     }
   }
