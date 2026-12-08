@@ -42,7 +42,7 @@
 | P4 T4 | Merged to `main` in pull request #43 (`3fb1d80`). `moneta worker` claims one due `job` with `FOR UPDATE SKIP LOCKED`. A transport error waits, and the third one is `dead`. `GET /api/v1/model` reads the active run. `POST /api/v1/model:retrain` queues one. `GET /api/v1/jobs/{id}` reads its status. A finished batch queues a retrain, every 20 confirmations wait 60 seconds, and 03:00 UTC queues one per day. The fitted heads stay in process memory. A job does not register a line. |
 | P4 T5 | Merged to `main` in pull request #45 (`fb0550c`). `GET/POST /api/v1/rules`, `PATCH /api/v1/rules/{id}` with `If-Match`, archive, restore, duplicate, reorder, and bulk. `GET/POST/PATCH /api/v1/rule-groups`. Revisions are append-only. A stale rule version is `412 rule_version_conflict`. A stale reorder is `409 ruleset_changed`. Deactivating a category or subcategory, or deleting a template, that an active rule names is `409 referenced_by_rules` unless `disable_rules=true`. Merging subcategories rewrites the rule and records a revision noted `merge`. A rule does not register a line. |
 | P4 T6 | `POST /api/v1/rules:validate` and `POST /api/v1/rules:test` score an unsaved draft. `POST /api/v1/rules/from-transaction/{id}` prefills a match from a registered line or a staged row and does not save it. `GET /api/v1/transactions/{id}/explain` returns the trace. `POST /api/v1/imports/{id}:reclassify` and a `reclassify_staging` job recompute proposals for pending rows that have not been edited. Saving a rule queues one such job per open batch. None of these register a line. |
-| P4 T7 | `POST /api/v1/reclassify-runs` stores a preview of one rule or the active ruleset against registered lines. `GET` lists the preview and its items. `POST ...:apply` with `If-Match` queues `apply_reclassify_run` and the worker writes the accepted lines in one transaction. `POST ...:revert` restores a line that still matches the applied parts. A preview does not register a line. |
+| P4 T7 | Merged to `main` in pull request #49 (`8bd86a3`). `POST /api/v1/reclassify-runs` stores a preview of one rule or the active ruleset against registered lines. `GET` lists the preview and its items. `POST ...:apply` with `If-Match` queues `apply_reclassify_run` and the worker writes the accepted lines in one transaction. `POST ...:revert` restores a line that still matches the applied parts. A preview does not register a line. |
 
 ## Commands
 
@@ -143,7 +143,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #46 merged the rule-lifecycle handoff onto `main` (`f892406`).
 - Pull request #47 merged rule testing and inbox refresh onto `main` (`2639f5e`). `rules:validate`, `rules:test`, `from-transaction`, and `transactions/{id}/explain` try a draft or explain a line. Saving a rule queues `reclassify_staging` for each open batch. An edited inbox row is left alone. Nothing is registered.
 - Pull request #48 merged the rule-test handoff onto `main` (`99d02c0`).
-- A reclassify run previews a rule or the active ruleset, then applies only the lines a person accepts. Revert restores a line that still matches the applied parts. The preview does not register a line.
+- Pull request #49 merged reclassify runs onto `main` (`8bd86a3`). A preview does not change a registered line until a person accepts it. Revert leaves a line that was edited after the apply. Nothing is registered.
 
 ## Auth notes
 
