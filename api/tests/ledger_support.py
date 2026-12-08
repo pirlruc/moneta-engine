@@ -107,7 +107,17 @@ def call(
     Returns:
         The status code and the response text.
     """
-    sent = client.request(method, path, json=body, params=params, headers=csrf(client))
+    headers = csrf(client)
+    if method == "GET":
+        sent = client.get(path, params=params, headers=headers)
+    elif method == "DELETE":
+        sent = client.delete(path, headers=headers)
+    elif method == "PUT":
+        sent = client.put(path, json=body, headers=headers)
+    elif method == "PATCH":
+        sent = client.patch(path, json=body, headers=headers)
+    else:
+        sent = client.post(path, json=body, headers=headers)
     return int(sent.status_code), str(sent.text)
 
 
