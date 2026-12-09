@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from moneta_contracts.fold import fold_label
+
 
 @dataclass(frozen=True)
 class Kind:
@@ -29,6 +31,39 @@ _COLUMNS: dict[str, Kind] = {
     "Despesas Levantamento": Kind("levantamento", "withdrawal", "none", False),
 }
 _DROPPED = frozenset({"settlement", "withdrawal"})
+_BY_FOLD = {fold_label(name): kind for name, kind in _COLUMNS.items()}
+_SHORT = {
+    "casa": "despesas casa",
+    "carro": "despesas carro",
+    "transportes": "despesas transportes",
+    "alimentacao": "despesas alimentacao",
+    "saude": "despesas saude",
+    "entretenimento": "despesas entretenimento",
+    "informatica": "despesas informatica",
+    "varias": "despesas varias",
+}
+
+
+def column_code(name: str) -> str | None:
+    """Return the report code for a cached column header.
+
+    A short Portuguese label and the full legacy name name the same column.
+    `Total` is the legacy joint total.
+
+    Returns:
+        The code, or None when the header is not a column.
+    """
+    folded = fold_label(name)
+    if folded == "total":
+        return "total"
+    kind = _BY_FOLD.get(_SHORT.get(folded, folded))
+    if kind is not None:
+        if kind.kind in _DROPPED:
+            return None
+        return kind.code
+    if folded.startswith("despesas "):
+        return "extra"
+    return None
 
 
 def classify(name: str) -> Kind | None:
