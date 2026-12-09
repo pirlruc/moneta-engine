@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DbSession
 
+from moneta.migration.carry import carried_parts, legacy_document
 from moneta.models import Account, Allocation, ImportBatch, ImportRow, Scope, Txn, TxnLink
 from moneta.rules.document import ruleset_version
 from moneta.rules.sources import compile_active
@@ -73,7 +74,13 @@ def stage_file(
     db.add(batch)
     db.flush()
     for index, fate in enumerate(chosen):
-        row = _row(batch.id, lines[index], norms[index], proposed[index], fate)
+        row = _row(
+            batch.id,
+            lines[index],
+            norms[index],
+            _carried(db, proposed[index], lines[index], norms[index]),
+            fate,
+        )
         row.proposal_ruleset_version = version
         db.add(row)
     db.flush()
@@ -189,6 +196,23 @@ def _pipe(
         FxTrace(line.original_currency),
     )
     return PipelineLine(link, sign, "checking", scope)
+
+
+def _carried(
+    db: DbSession,
+    document: dict[str, object],
+    line: ParsedLine,
+    norm: NormalizedLine,
+) -> dict[str, object]:
+    """Use staged overlap rows when they sum to this line.
+
+    Returns:
+        The legacy proposal, or the classifier proposal when nothing matches.
+    """
+    parts = carried_parts(db, line.value_date, norm.description_norm, line.amount_minor)
+    if parts is None:
+        return document
+    return legacy_document(document, parts, proposal_digest)
 
 
 def _document(proposal: PipelineProposal) -> dict[str, object]:

@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.schedule import after_confirm
+from moneta.migration.apply import claim
 from moneta.models import (
     ImportRow,
 )
@@ -15,12 +16,14 @@ from moneta.staging.ledger import (
     Verdict,
     _Actor,
     _amount,
+    _Amounts,
     _amounts,
     _audit,
     _mirror,
     _parts,
     _plain,
     _scope_id,
+    _Text,
     _text,
     _txn,
     close_batches,
@@ -110,6 +113,7 @@ def _one(db: DbSession, row: ImportRow, actor: _Actor) -> UUID | Verdict:
     refused = _parts(db, txn, drafts, row)
     if refused is not None:
         return refused
+    _claim_overlap(db, row, line, words)
     mirrored = _mirror(db, txn, words, line, actor)
     if isinstance(mirrored, Verdict):
         return mirrored
@@ -119,6 +123,14 @@ def _one(db: DbSession, row: ImportRow, actor: _Actor) -> UUID | Verdict:
     row.decided_by = actor.user_id
     row.decided_at = actor.now
     return txn.id
+
+
+def _claim_overlap(db: DbSession, row: ImportRow, line: _Amounts, words: _Text) -> None:
+    """Remove staged overlap rows once their line is registered."""
+    proposal = row.proposal
+    if proposal is None or proposal.get("source") != "legacy":
+        return
+    claim(db, line.value, words.norm, line.amount)
 
 
 def _selected(db: DbSession, body: BulkConfirm) -> list[ImportRow] | Verdict:
