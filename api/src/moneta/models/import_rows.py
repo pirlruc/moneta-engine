@@ -29,7 +29,10 @@ _SOURCES = "'rule', 'history', 'model', 'manual', 'legacy', 'inherited', 'templa
 
 
 class ImportRow(Base):
-    """A staged line. Reports, training, and suggestions never read this table."""
+    """A staged line.
+
+    Totals omit it. The pending figure counts rows still awaiting confirmation.
+    """
 
     __tablename__ = "import_row"
     __table_args__ = (
