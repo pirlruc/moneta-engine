@@ -9,7 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.queue import enqueue
+from moneta.migration.counts import ApplyCounts, line_exists
 from moneta.migration.curate import scope_role
+from moneta.migration.extras import apply_rest
 from moneta.migration.groups import group_rows, split_cutoff
 from moneta.migration.subset import Part, matching_subset
 from moneta.models import (
@@ -26,15 +28,6 @@ from moneta_contracts.legacy import LegacyContaRow, LegacyWorkbook
 from moneta_contracts.statements import ParsedLine
 from moneta_ingest.fingerprint import occurrences, row_fingerprint
 from moneta_ingest.normalize import classify_type, description_norm, merchant_key
-
-
-@dataclass(frozen=True)
-class ApplyCounts:
-    """How many lines were registered, staged, or already stored."""
-
-    registered: int
-    overlap: int
-    skipped: int
 
 
 def apply_book(
@@ -56,9 +49,16 @@ def apply_book(
     pending = _pending(book, cutoff)
     staged, already = _hold(db, book, cutoff)
     registered, skipped = _write(db, account, pending, user_id, now)
-    if registered:
+    rest = apply_rest(db, book, cutoff, user_id, now)
+    total = registered + rest.registered
+    if total:
         enqueue(db, "retrain_model", {"source": "legacy"}, now)
-    return ApplyCounts(registered, staged, skipped + already)
+    return ApplyCounts(
+        total,
+        staged + rest.overlap,
+        skipped + already + rest.skipped,
+        rest.unlinked,
+    )
 
 
 def claim(
@@ -317,12 +317,7 @@ def _seen(db: DbSession, account_id: UUID, digest: bytes, rank: int) -> bool:
     Returns:
         True when that line exists.
     """
-    stmt = select(Txn.id).where(
-        Txn.account_id == account_id,
-        Txn.fingerprint == digest,
-        Txn.occurrence == rank,
-    )
-    return db.scalars(stmt).first() is not None
+    return line_exists(db, account_id, digest, rank)
 
 
 def _overlap_exists(db: DbSession, row: LegacyContaRow) -> bool:

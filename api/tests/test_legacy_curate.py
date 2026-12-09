@@ -103,6 +103,19 @@ def test_category_names_skip_a_blank_spend_category() -> None:
     assert category_names(book) == ("Despesas Carro", "Despesas Casa")
 
 
+def test_an_account_route_is_not_a_category() -> None:
+    """A Cetelem or Plutus cash label routes an account and is not a taxonomy name."""
+    book = _book(
+        levantamento=(
+            _spend("Cetelem - 01"),
+            _spend("Plutus - 01"),
+            _spend("Despesas Casa"),
+        ),
+        cartao=(),
+    )
+    assert category_names(book) == ("Despesas Casa",)
+
+
 def test_empty_spend_tables_add_no_category() -> None:
     """A bank row is enough when the other tables are empty."""
     book = _book(levantamento=(), cartao=())

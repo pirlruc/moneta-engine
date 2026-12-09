@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from auth_support import database
@@ -24,6 +24,7 @@ from moneta.models import (
     Subcategory,
     Tag,
     Txn,
+    TxnLink,
 )
 from moneta_ingest.legacy_workbook import (
     ajuda_titles,
@@ -122,9 +123,17 @@ _TEXTS = ("COMPRA LOJA TESTE", "COMPRA LOJA CASA", "TAXA TESTE")
 def forget(db: Session) -> None:
     """Remove the synthetic scopes, mappings, tags, and legacy lines this slice writes."""
     owned = select(AppUser.id).where(AppUser.username == "legacyapply")
+    txn_ids = select(Txn.id).where(Txn.confirmed_by.in_(owned))
     db.execute(delete(Job).where(Job.payload == {"source": "legacy"}))
+    db.execute(
+        delete(TxnLink).where(or_(TxnLink.from_txn_id.in_(txn_ids), TxnLink.to_txn_id.in_(txn_ids)))
+    )
+    db.execute(delete(CashbackEntry).where(CashbackEntry.txn_id.in_(txn_ids)))
+    db.execute(delete(CashbackEntry).where(CashbackEntry.merchant.in_(_TEXTS)))
     db.execute(delete(Txn).where(Txn.confirmed_by.in_(owned)))
     db.execute(delete(LegacyOverlap).where(LegacyOverlap.description_norm.in_(_TEXTS)))
+    db.execute(delete(SettlementAdjustment).where(SettlementAdjustment.label == "Ajuste teste"))
+    db.execute(delete(ReferenceIncome).where(ReferenceIncome.label == "Rendimento teste"))
     db.execute(delete(AppUser).where(AppUser.username == "legacyapply"))
     members = select(Scope.member_id).where(Scope.legacy_label.in_(PERSONAL))
     db.execute(delete(ScopeShare).where(ScopeShare.member_id.in_(members)))
