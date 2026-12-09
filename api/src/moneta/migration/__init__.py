@@ -1,1 +1,1 @@
-"""Migration for the moneta application."""
+"""Dry-run legacy workbook mapping. Nothing is registered."""
