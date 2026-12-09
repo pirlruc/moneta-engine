@@ -44,7 +44,7 @@
 | P4 T6 | `POST /api/v1/rules:validate` and `POST /api/v1/rules:test` score an unsaved draft. `POST /api/v1/rules/from-transaction/{id}` prefills a match from a registered line or a staged row and does not save it. `GET /api/v1/transactions/{id}/explain` returns the trace. `POST /api/v1/imports/{id}:reclassify` and a `reclassify_staging` job recompute proposals for pending rows that have not been edited. Saving a rule queues one such job per open batch. None of these register a line. |
 | P4 T7 | Merged to `main` in pull request #49 (`8bd86a3`). `POST /api/v1/reclassify-runs` stores a preview of one rule or the active ruleset against registered lines. `GET` lists the preview and its items. `POST ...:apply` with `If-Match` queues `apply_reclassify_run` and the worker writes the accepted lines in one transaction. `POST ...:revert` restores a line that still matches the applied parts. A preview does not register a line. |
 | P4 T8 | Merged to `main` in pull request #51 (`ea4a797`). `GET` and `POST /api/v1/rules:lint` read and queue findings. `GET /api/v1/rule-suggestions`, `POST ...:accept`, and `POST ...:dismiss` handle history suggestions. `GET /api/v1/rules:export` and `POST /api/v1/rules:import` copy the active ruleset. A ruleset change debounces one `lint_rules` job by 30 seconds. Nightly and a finished batch queue `suggest_rules`. Accept returns the stored draft and does not save a rule. Saving or deleting a merchant alias queues `recompute_merchant_keys`, which rewrites `txn.merchant_key` and leaves the description and `updated_at` alone. None of these register a line. |
-| P5 T1 | `migrate-legacy` reads a workbook and writes scopes, members, subcategories, tags, and unapplied `legacy_label_map` rows. A detail used five times becomes a subcategory. A rarer detail becomes `Outros` plus a tag. `Place - Detail` becomes a trip tag when the detail is already frequent and the place occurs three times. Exactly two personal scopes record an even split. An unknown category or scope writes nothing. `--apply` returns 3 and does not read the file. Nothing is registered. |
+| P5 T1 | Merged to `main` in pull request #53 (`70a3014`). `migrate-legacy` reads a workbook and writes scopes, members, subcategories, tags, and unapplied `legacy_label_map` rows. A detail used five times becomes a subcategory. A rarer detail becomes `Outros` plus a tag. `Place - Detail` becomes a trip tag when the detail is already frequent and the place occurs three times. Exactly two personal scopes record an even split. An unknown category or scope writes nothing. `--apply` returns 3 and does not read the file. Nothing is registered. |
 
 ## Commands
 
@@ -150,7 +150,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #49 merged reclassify runs onto `main` (`8bd86a3`). A preview does not change a registered line until a person accepts it. Revert leaves a line that was edited after the apply. Nothing is registered.
 - Pull request #51 merged lint, suggestions, and portable rules onto `main` (`ea4a797`). A finding, a suggestion, an export, and an alias recompute do not register a line.
 - Pull request #52 merged the ruleset-diagnostics handoff onto `main` (`013d6c3`).
-- `feat(api): map a legacy workbook without registering it` on `feature-legacy-mapping`. A dry run writes the label map and scopes. `--apply` does not read the file.
+- Pull request #53 merged the legacy label map onto `main` (`70a3014`). A dry run writes the label map and scopes. `--apply` does not read the file. Nothing is registered.
 
 ## Auth notes
 
