@@ -80,9 +80,22 @@ def category_names(book: LegacyWorkbook) -> tuple[str, ...]:
         The names, once each, in order.
     """
     names = [row.category for row in book.conta]
-    names.extend(row.category for row in book.levantamento if row.category)
+    names.extend(
+        row.category
+        for row in book.levantamento
+        if row.category and not _account_route(row.category)
+    )
     names.extend(row.category for row in book.cartao if row.category)
     return tuple(sorted(set(names)))
+
+
+def _account_route(name: str) -> bool:
+    """Return whether a cash category names an account rather than a taxonomy entry.
+
+    Returns:
+        True for a Cetelem or Plutus routing label.
+    """
+    return name.startswith("Cetelem -") or name.startswith("Plutus -")
 
 
 def missing_categories(known: set[str], found: Sequence[str]) -> tuple[str, ...]:

@@ -10,7 +10,8 @@ from uuid import UUID
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.auth.service import find_user
-from moneta.migration.apply import ApplyCounts, apply_book
+from moneta.migration.apply import apply_book
+from moneta.migration.counts import ApplyCounts
 from moneta.migration.dry_run import Outcome, dry_run
 from moneta_contracts.legacy import LegacyAnomaly, LegacyWorkbook
 from moneta_ingest.errors import ParseError
@@ -237,6 +238,7 @@ def _applied(counts: ApplyCounts) -> None:
     print(f"registered {counts.registered}")
     print(f"overlap {counts.overlap}")
     print(f"skipped {counts.skipped}")
+    print(f"unlinked {counts.unlinked}")
 
 
 def _refuse(outcome: Outcome) -> None:
