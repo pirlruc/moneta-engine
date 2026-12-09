@@ -23,6 +23,7 @@ from moneta.auth.throttle import LoginThrottle
 from moneta.errors import finish, problem
 from moneta.models import AppUser
 from moneta.routes.accounts import add_account_routes
+from moneta.routes.diagnostics import add_diagnostic_routes
 from moneta.routes.explain import add_explain_routes
 from moneta.routes.imports import add_import_routes
 from moneta.routes.members import add_member_routes
@@ -126,6 +127,7 @@ def create_app(
     add_transaction_routes(app, settings, open_db, clock)
     add_template_routes(app, settings, open_db, clock)
     add_rule_routes(app, settings, open_db, clock)
+    add_diagnostic_routes(app, settings, open_db, clock)
     add_reclassify_routes(app, settings, open_db, clock)
     add_rule_probe_routes(app, settings, open_db, clock)
     add_explain_routes(app, settings, open_db, clock)

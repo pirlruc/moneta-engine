@@ -43,6 +43,7 @@
 | P4 T5 | Merged to `main` in pull request #45 (`fb0550c`). `GET/POST /api/v1/rules`, `PATCH /api/v1/rules/{id}` with `If-Match`, archive, restore, duplicate, reorder, and bulk. `GET/POST/PATCH /api/v1/rule-groups`. Revisions are append-only. A stale rule version is `412 rule_version_conflict`. A stale reorder is `409 ruleset_changed`. Deactivating a category or subcategory, or deleting a template, that an active rule names is `409 referenced_by_rules` unless `disable_rules=true`. Merging subcategories rewrites the rule and records a revision noted `merge`. A rule does not register a line. |
 | P4 T6 | `POST /api/v1/rules:validate` and `POST /api/v1/rules:test` score an unsaved draft. `POST /api/v1/rules/from-transaction/{id}` prefills a match from a registered line or a staged row and does not save it. `GET /api/v1/transactions/{id}/explain` returns the trace. `POST /api/v1/imports/{id}:reclassify` and a `reclassify_staging` job recompute proposals for pending rows that have not been edited. Saving a rule queues one such job per open batch. None of these register a line. |
 | P4 T7 | Merged to `main` in pull request #49 (`8bd86a3`). `POST /api/v1/reclassify-runs` stores a preview of one rule or the active ruleset against registered lines. `GET` lists the preview and its items. `POST ...:apply` with `If-Match` queues `apply_reclassify_run` and the worker writes the accepted lines in one transaction. `POST ...:revert` restores a line that still matches the applied parts. A preview does not register a line. |
+| P4 T8 | `GET` and `POST /api/v1/rules:lint` read and queue findings. `GET /api/v1/rule-suggestions`, `POST ...:accept`, and `POST ...:dismiss` handle history suggestions. `GET /api/v1/rules:export` and `POST /api/v1/rules:import` copy the active ruleset. A ruleset change debounces one `lint_rules` job by 30 seconds. Nightly and a finished batch queue `suggest_rules`. Accept returns the stored draft and does not save a rule. Saving or deleting a merchant alias queues `recompute_merchant_keys`, which rewrites `txn.merchant_key` and leaves the description and `updated_at` alone. None of these register a line. |
 
 ## Commands
 
@@ -82,7 +83,8 @@ uv run alembic upgrade head && uv run alembic check
 - `google-re2` is a manylinux wheel (BSD). Keep `log_errors` off on its options. Turning it on writes the rejected pattern to stderr.
 - scikit-learn stays in process. Do not write the fitted heads to disk. A retrain job stores metrics only. The nightly queue is 03:00 UTC, and the confirmation debounce is 60 seconds after every 20 registered lines.
 - Archiving a rule clears `priority` in the same update that sets `archived_at`. Restoring computes the next priority first, then clears `archived_at`. A query between the two assignments flushes a row the check rejects. An omitted priority is last (`max + 10`), not an overlap slot. Reorder locks `ruleset_version`. Saving a rule queues `reclassify_staging` and still does not register a line. A pending row with `edited` set is not overwritten. The rule test scans at most 50 000 registered lines. An in-memory pass of 50 000 identical synthetic lines took 0.150 s.
-- Inbox `reclassify_staging` refreshes pending unedited proposals. A reclassify run is a separate preview of already registered lines. Apply writes those lines in one transaction; it does not slice them, and it does not register an imported line. Revert leaves a line that was edited after the apply. A linked fee follows its parent; the fee line itself is not rewritten by the preview. Previews older than 180 days are deleted when the worker starts. There is no `applied_by` column: the applying user is the audit row.
+- A rule export contains merchant names. `*.moneta-rules.json` is gitignored. Do not commit an export. Lint debounce is not the inbox reclassify. Suggestion accept does not save a rule. Alias recompute does not set `updated_at`, so a later revert does not treat that line as edited. Correction-count suggestions are not implemented.
+- Inbox `reclassify_staging` refreshes pending unedited proposals. A reclassify run is a separate preview of already registered lines. Apply writes those lines in one transaction; it does not slice them, and it does not register an imported line. Revert leaves a line that was edited after the apply. A linked fee follows its parent; the fee line itself is not rewritten by the preview. Previews older than 180 days are deleted when the worker starts. There is no `applied_by` column: the applying user is the audit row. A ruleset change queues one `lint_rules` job and postpones it 30 seconds; a manual or nightly payload includes `reason` and is left alone. `suggest_rules` runs at 03:00 UTC and when a batch becomes done. Accepting a suggestion does not save a rule. Dismiss without `snooze_days` is permanent, and a snooze stays `open`. Import appends a new rule and sets `origin` to `imported`. Apply with any error writes nothing. Alias recompute does not set `updated_at`. Repeated corrections do not create suggestions. None of this registers an imported line.
 - An upload is staged, not registered. The file bytes are not stored. Revert keeps the batch row so the same file stays `already_imported`. A possible duplicate is a field inside the proposal document, not a new column.
 - Confirm registers a line only when the proposal hash matches. A confirmation group is every pending row with the same `group_id`. The upload leaves `group_id` empty. A withdrawal confirm needs a cash account. A card-settlement link is not written by this route.
 - A note, allocation, bulk label, or link edit must set `updated_at`. The column default runs on insert only. Manual entry is cash only and is already confirmed. An imported line is still registered only through confirm. A scope move on a registered line is refused unless the attestation matches the resulting scopes. Template part kinds are `Literal` values so the API can publish the union.
@@ -90,7 +92,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. Lint and suggestion jobs, rule export and import, and alias recompute (P4 T8). Do not register an imported line except through confirm.
+1. Legacy workbook migration (P5). The workbook stays on the machine. Do not commit its contents or refer to them.
 2. The release workflow runs on the first `v*` tag and attaches `openapi.json`.
 
 ## Recent history
@@ -144,6 +146,7 @@ uv run alembic upgrade head && uv run alembic check
 - Pull request #47 merged rule testing and inbox refresh onto `main` (`2639f5e`). `rules:validate`, `rules:test`, `from-transaction`, and `transactions/{id}/explain` try a draft or explain a line. Saving a rule queues `reclassify_staging` for each open batch. An edited inbox row is left alone. Nothing is registered.
 - Pull request #48 merged the rule-test handoff onto `main` (`99d02c0`).
 - Pull request #49 merged reclassify runs onto `main` (`8bd86a3`). A preview does not change a registered line until a person accepts it. Revert leaves a line that was edited after the apply. Nothing is registered.
+- `feat(api): lint suggestions and portable rules` on `feature-rule-portability`. A finding, a suggestion, an export, and an alias recompute do not register a line.
 
 ## Auth notes
 
@@ -153,4 +156,4 @@ uv run alembic upgrade head && uv run alembic check
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
-*Last updated: 2026-12-08*
+*Last updated: 2026-12-09*

@@ -18,7 +18,7 @@ from moneta.rules.record import bump, open_revision
 _STEP = 10
 
 
-def create_rule(db: DbSession, actor: Actor, body: RuleBody) -> Outcome:
+def create_rule(db: DbSession, actor: Actor, body: RuleBody, origin: str = "manual") -> Outcome:
     """Insert a rule at the chosen priority, or last.
 
     Returns:
@@ -35,6 +35,7 @@ def create_rule(db: DbSession, actor: Actor, body: RuleBody) -> Outcome:
     if isinstance(priority, Outcome):
         return priority
     row = _new(actor, body, match, action, priority)
+    row.origin = origin
     db.add(row)
     if rejected(db):
         return Outcome(409, "conflict", {})

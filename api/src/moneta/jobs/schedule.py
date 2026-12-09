@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.queue import enqueue, find_queued, postpone
+from moneta.jobs.suggest import queue_suggest
 from moneta.models import ImportBatch, Setting
 
 _COUNTER = "confirmations_since_retrain"
@@ -18,6 +19,7 @@ def after_confirm(db: DbSession, now: datetime, count: int, batch_ids: set[UUID]
     """Queue a retrain when a batch is finished, and count lines toward the debounce."""
     if _finished(db, batch_ids):
         enqueue(db, _KIND, {"reason": "batch_done"}, now)
+        queue_suggest(db, now, "batch_done")
     if count > 0:
         _note(db, now, count)
 
@@ -26,8 +28,10 @@ def schedule_nightly(db: DbSession, now: datetime) -> None:
     """Queue the 03:00 UTC retrain once per day."""
     if now.hour != 3 or now.minute != 0:
         return
-    payload: dict[str, object] = {"reason": "nightly", "day": now.date().isoformat()}
-    enqueue(db, _KIND, payload, now)
+    day = now.date().isoformat()
+    enqueue(db, _KIND, {"reason": "nightly", "day": day}, now)
+    enqueue(db, "lint_rules", {"reason": "nightly", "day": day}, now)
+    queue_suggest(db, now, "nightly")
 
 
 def _finished(db: DbSession, batch_ids: set[UUID]) -> bool:

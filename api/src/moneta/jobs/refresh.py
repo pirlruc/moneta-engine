@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
+from moneta.jobs.diagnostics import queue_lint
 from moneta.jobs.queue import enqueue
 from moneta.models import Account, ImportBatch, ImportRow
 from moneta.rules.document import ruleset_version
@@ -39,6 +40,7 @@ def queue_open_batches(db: DbSession, when: datetime) -> None:
     for batch_id in db.scalars(stmt):
         payload: dict[str, object] = {"batch_id": str(batch_id), "ruleset_version": version}
         enqueue(db, _KIND, payload, when)
+    queue_lint(db, when)
 
 
 def batch_of(payload: dict[str, object]) -> UUID | None:
