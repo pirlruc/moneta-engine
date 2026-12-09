@@ -1,10 +1,11 @@
 """Queue a retrain and read it back. The route does not register a line."""
 
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
+from sqlalchemy.orm import Session
 
 from import_support import _household
 from ledger_support import call, code_of, register
@@ -88,12 +89,21 @@ def test_one_confirmed_line_does_not_activate_a_model(account: tuple[TestClient,
             _wipe(db)
         register(client, account_id)
         with _db() as db:
-            job_id = run_once(db, now)
-            job = db.get(Job, job_id)
-            assert job is not None
-            assert job.status == "done"
+            first = run_once(db, now)
+            second = run_once(db, now)
+            assert first is not None
+            assert second is not None
+            assert _done(db, first)
+            assert _done(db, second)
             assert _queued(db) == 0
             _wipe(db)
+
+
+def _done(db: Session, job_id: UUID) -> bool:
+    """Return whether the job finished."""
+    job = db.get(Job, job_id)
+    assert job is not None
+    return job.status == "done"
 
 
 def _id(body: str) -> str:

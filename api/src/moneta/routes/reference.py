@@ -21,6 +21,7 @@ from moneta.http import (
     require_user,
     saved,
 )
+from moneta.jobs.merchants import queue_recompute
 from moneta.models import ImportProfile, LegacyLabelMap, MerchantAlias, Tag
 from moneta.settings import Settings
 from moneta_contracts.enums import TagKind
@@ -234,7 +235,7 @@ def __add_aliases_1(app: FastAPI, settings: Settings, open_db: Opener, now: Cloc
             priority=body.priority,
         )
         with open_db() as db:
-            return created(db, row, _alias)
+            return created(db, row, _alias, note=lambda: queue_recompute(db, now()))
 
 
 def __add_aliases_2(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
@@ -257,7 +258,7 @@ def __add_aliases_2(app: FastAPI, settings: Settings, open_db: Opener, now: Cloc
             row.is_regex = body.is_regex
             row.canonical = body.canonical
             row.priority = body.priority
-            return saved(db, row, _alias)
+            return saved(db, row, _alias, note=lambda: queue_recompute(db, now()))
 
 
 def __add_aliases_3(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
@@ -277,6 +278,7 @@ def __add_aliases_3(app: FastAPI, settings: Settings, open_db: Opener, now: Cloc
             if row is None:
                 return missing()
             db.delete(row)
+            queue_recompute(db, now())
             if commit(db) == "conflict":
                 return coded("conflict")
         return finish(Response(status_code=204))

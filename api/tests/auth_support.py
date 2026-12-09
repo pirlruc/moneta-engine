@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -127,6 +128,22 @@ def account(clock: Clock) -> Iterator[tuple[TestClient, str]]:
         _drop_user(db, user.id)
         db.commit()
     engine.dispose()
+
+
+@contextmanager
+def database() -> Iterator[Session]:
+    """Open a session on the test database.
+
+    Yields:
+        The session.
+    """
+    engine = create_engine(database_url())
+    with Session(engine) as db:
+        try:
+            yield db
+            db.commit()
+        finally:
+            engine.dispose()
 
 
 def _drop_user(db: Session, user_id: object) -> None:

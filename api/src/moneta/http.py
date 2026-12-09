@@ -196,6 +196,7 @@ def created[RowT](
     db: DbSession,
     row: RowT,
     view: Callable[[RowT], dict[str, object]],
+    note: Callable[[], None] | None = None,
 ) -> JSONResponse:
     """Insert a row and return it.
 
@@ -203,6 +204,8 @@ def created[RowT](
         The created JSON, or a conflict problem.
     """
     db.add(row)
+    if note is not None:
+        note()
     if commit(db) is not None:
         return coded("conflict")
     return finish(JSONResponse(view(row), status_code=201))
@@ -212,12 +215,15 @@ def saved[RowT](
     db: DbSession,
     row: RowT,
     view: Callable[[RowT], dict[str, object]],
+    note: Callable[[], None] | None = None,
 ) -> JSONResponse:
     """Commit an edited row and return it.
 
     Returns:
         The updated JSON, or a conflict problem.
     """
+    if note is not None:
+        note()
     if commit(db) is not None:
         return coded("conflict")
     return finish(JSONResponse(view(row)))

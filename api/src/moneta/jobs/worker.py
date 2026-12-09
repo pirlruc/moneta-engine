@@ -8,10 +8,13 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session as DbSession
 
+from moneta.jobs.diagnostics import run_lint
 from moneta.jobs.memory import loaded
+from moneta.jobs.merchants import recompute
 from moneta.jobs.refresh import batch_of, refresh_batch
 from moneta.jobs.retrain import retrain
 from moneta.jobs.schedule import schedule_nightly
+from moneta.jobs.suggest import run_suggest
 from moneta.models import Job, ModelRun
 from moneta.runs.perform import perform
 from moneta.runs.prune import prune_runs
@@ -44,7 +47,7 @@ def run_once(db: DbSession, now: datetime, act: _Act | None = None) -> UUID | No
 
 
 def retrain_job(db: DbSession, job: Job, now: datetime) -> None:
-    """Run a retrain, refresh one batch, or apply a preview. Any other kind is refused.
+    """Run one known job. Any other kind is refused.
 
     Raises:
         ValueError: The kind is not one this worker runs.
@@ -58,8 +61,28 @@ def retrain_job(db: DbSession, job: Job, now: datetime) -> None:
     if job.kind == "apply_reclassify_run":
         perform(db, job, now)
         return
+    if _diagnostic(db, job, now):
+        return
     message = job.kind
     raise ValueError(message)
+
+
+def _diagnostic(db: DbSession, job: Job, now: datetime) -> bool:
+    """Run a lint, suggestion, or merchant-key job.
+
+    Returns:
+        True when this worker handled the kind.
+    """
+    if job.kind == "lint_rules":
+        run_lint(db, now)
+        return True
+    if job.kind == "suggest_rules":
+        run_suggest(db, now)
+        return True
+    if job.kind == "recompute_merchant_keys":
+        recompute(db)
+        return True
+    return False
 
 
 def _reclassify(db: DbSession, job: Job) -> None:

@@ -3442,6 +3442,197 @@
         }
       }
     },
+    "/api/v1/rules:lint": {
+      "get": {
+        "summary": "Lint Page",
+        "description": "List stored findings.\n\nReturns:\n    One page.",
+        "operationId": "lint_page_api_v1_rules_lint_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Lint Now",
+        "description": "Queue a lint pass now.\n\nReturns:\n    The job.",
+        "operationId": "lint_now_api_v1_rules_lint_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rule-suggestions": {
+      "get": {
+        "summary": "Suggestions",
+        "description": "List open suggestions.\n\nReturns:\n    One page.",
+        "operationId": "suggestions_api_v1_rule_suggestions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rule-suggestions/{suggestion_id}:accept": {
+      "post": {
+        "summary": "Accept",
+        "description": "Return the prefilled draft. The rule is not saved.\n\nReturns:\n    The draft.",
+        "operationId": "accept_api_v1_rule_suggestions__suggestion_id__accept_post",
+        "parameters": [
+          {
+            "name": "suggestion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Suggestion Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rule-suggestions/{suggestion_id}:dismiss": {
+      "post": {
+        "summary": "Dismiss",
+        "description": "Hide a suggestion. Nothing is registered.\n\nReturns:\n    The new status.",
+        "operationId": "dismiss_api_v1_rule_suggestions__suggestion_id__dismiss_post",
+        "parameters": [
+          {
+            "name": "suggestion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Suggestion Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rules:export": {
+      "get": {
+        "summary": "Exported",
+        "description": "Copy the ruleset. The file holds merchant names.\n\nReturns:\n    The document.",
+        "operationId": "exported_api_v1_rules_export_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rules:import": {
+      "post": {
+        "summary": "Imported",
+        "description": "Preview or apply a document. Apply writes every accepted row or none.\n\nReturns:\n    The plan.",
+        "operationId": "imported_api_v1_rules_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reclassify-runs": {
       "get": {
         "summary": "Listed",
@@ -4548,6 +4739,27 @@
         "title": "ConfirmItem",
         "description": "One selected row and the hash the person was shown."
       },
+      "DismissBody": {
+        "properties": {
+          "snooze_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 365.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snooze Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DismissBody",
+        "description": "Close a suggestion, or hide it until a date."
+      },
       "DraftBody": {
         "properties": {
           "match": {
@@ -4742,6 +4954,39 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "ImportBody": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "apply"
+            ],
+            "title": "Mode"
+          },
+          "on_name_conflict": {
+            "type": "string",
+            "enum": [
+              "skip",
+              "replace",
+              "rename"
+            ],
+            "title": "On Name Conflict"
+          },
+          "document": {
+            "$ref": "#/components/schemas/PortableDocument"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "on_name_conflict",
+          "document"
+        ],
+        "title": "ImportBody",
+        "description": "How to read a document. Apply commits every accepted row or none."
       },
       "LegacyDraft": {
         "properties": {
@@ -5214,6 +5459,230 @@
         ],
         "title": "PercentPart",
         "description": "A share in basis points."
+      },
+      "PortableAlias": {
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Pattern"
+          },
+          "is_regex": {
+            "type": "boolean",
+            "title": "Is Regex",
+            "default": false
+          },
+          "canonical": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Canonical"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pattern",
+          "canonical"
+        ],
+        "title": "PortableAlias",
+        "description": "A merchant alias. The pattern is the identity."
+      },
+      "PortableDocument": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "moneta-rules",
+            "title": "Format"
+          },
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version"
+          },
+          "exported_at": {
+            "type": "string",
+            "title": "Exported At"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/PortableGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/PortableRule"
+            },
+            "type": "array",
+            "title": "Rules"
+          },
+          "split_templates": {
+            "items": {
+              "$ref": "#/components/schemas/PortableTemplate"
+            },
+            "type": "array",
+            "title": "Split Templates"
+          },
+          "merchant_aliases": {
+            "items": {
+              "$ref": "#/components/schemas/PortableAlias"
+            },
+            "type": "array",
+            "title": "Merchant Aliases"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "format",
+          "schema_version",
+          "exported_at",
+          "groups",
+          "rules",
+          "split_templates",
+          "merchant_aliases"
+        ],
+        "title": "PortableDocument",
+        "description": "The export document. `exported_at` is informational."
+      },
+      "PortableGroup": {
+        "properties": {
+          "sort": {
+            "type": "integer",
+            "title": "Sort",
+            "default": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "PortableGroup",
+        "description": "A group folder. The name is the identity across installs."
+      },
+      "PortableRule": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "match": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Match"
+          },
+          "action": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "match",
+          "action"
+        ],
+        "title": "PortableRule",
+        "description": "A rule. Accounts in the match are display names."
+      },
+      "PortableTemplate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "parts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Parts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "parts"
+        ],
+        "title": "PortableTemplate",
+        "description": "A split template."
       },
       "PreviewBody": {
         "properties": {

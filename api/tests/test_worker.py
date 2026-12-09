@@ -5,11 +5,11 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import create_engine, delete, func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from auth_support import database_url
+from auth_support import database
 from moneta.cli import main
 from moneta.jobs.memory import reset_memory
 from moneta.jobs.queue import enqueue
@@ -248,7 +248,15 @@ def _wipe(db: Session) -> None:
     db.execute(
         delete(Job).where(
             Job.kind.in_(
-                ("retrain_model", "parse_import", "reclassify_staging", "apply_reclassify_run")
+                (
+                    "retrain_model",
+                    "parse_import",
+                    "reclassify_staging",
+                    "apply_reclassify_run",
+                    "lint_rules",
+                    "suggest_rules",
+                    "recompute_merchant_keys",
+                )
             )
         )
     )
@@ -263,10 +271,5 @@ def _db() -> Iterator[Session]:
     Yields:
         The session.
     """
-    engine = create_engine(database_url())
-    with Session(engine) as db:
-        try:
-            yield db
-            db.commit()
-        finally:
-            engine.dispose()
+    with database() as db:
+        yield db
