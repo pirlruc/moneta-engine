@@ -93,7 +93,7 @@ def _disposition(header: str) -> tuple[str, str]:
     name = ""
     filename = ""
     for piece in header.split(";"):
-        item = piece.strip()
+        item = piece.strip().splitlines()[0].strip()
         if item.startswith("name="):
             name = item.removeprefix("name=").strip('"')
         elif item.startswith("filename="):
