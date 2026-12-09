@@ -1,9 +1,7 @@
 """A portable CSV of confirmed allocations. Pending rows are left out."""
 
-import csv
 from collections.abc import Iterator
 from datetime import date
-from io import StringIO
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
@@ -61,12 +59,38 @@ def export_csv(db: DbSession, start: date, end: date, lang: str, dialect: str) -
     """
     decimal = "," if dialect == "excel-pt" else "."
     delimiter = ";" if dialect == "excel-pt" else ","
-    buffer = StringIO()
-    writer = csv.writer(buffer, delimiter=delimiter, lineterminator="\r\n")
-    writer.writerow(_HEADERS[lang])
-    for row in _rows(db, start, end, lang, decimal):
-        writer.writerow(row)
-    return buffer.getvalue()
+    lines = [_line(_HEADERS[lang], delimiter)]
+    lines.extend(_line(row, delimiter) for row in _rows(db, start, end, lang, decimal))
+    return "\r\n".join(lines) + "\r\n"
+
+
+def _line(cells: tuple[str, ...], delimiter: str) -> str:
+    """Join one CSV record.
+
+    Returns:
+        The record, without the line break.
+    """
+    return delimiter.join(_quote(cell, delimiter) for cell in cells)
+
+
+def _quote(text: str, delimiter: str) -> str:
+    """Quote a cell that contains the delimiter or a line break.
+
+    Returns:
+        The cell text.
+    """
+    if _plain(text, delimiter):
+        return text
+    return '"' + text.replace('"', '""') + '"'
+
+
+def _plain(text: str, delimiter: str) -> bool:
+    """A cell needs no quotes.
+
+    Returns:
+        True when the text is safe as written.
+    """
+    return delimiter not in text and '"' not in text and "\n" not in text and "\r" not in text
 
 
 def _rows(
@@ -75,7 +99,7 @@ def _rows(
     end: date,
     lang: str,
     decimal: str,
-) -> Iterator[tuple[object, ...]]:
+) -> Iterator[tuple[str, ...]]:
     """Yield one CSV row per allocation.
 
     Yields:
@@ -114,7 +138,7 @@ def _cells(
     tags: dict[object, str],
     lang: str,
     decimal: str,
-) -> tuple[object, ...]:
+) -> tuple[str, ...]:
     """One allocation as cells.
 
     Returns:
@@ -123,17 +147,28 @@ def _cells(
     return (
         str(row[0]),
         str(row[1]),
-        row[2],
-        row[3],
-        row[4],
+        _note(row[2]),
+        _note(row[3]),
+        _note(row[4]),
         _money(row[5], decimal),
-        row[6],
+        _note(row[6]),
         _label(row[7], lang),
         _label(row[8], lang),
         _label(row[9], lang),
         tags.get(row[11], ""),
-        row[10] or "",
+        _note(row[10]),
     )
+
+
+def _note(value: object) -> str:
+    """A text cell.
+
+    Returns:
+        The text, or an empty string.
+    """
+    if isinstance(value, str):
+        return value
+    return ""
 
 
 def _money(value: object, decimal: str) -> str:

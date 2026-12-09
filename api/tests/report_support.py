@@ -1,6 +1,5 @@
 """Shared fixtures for the report routes. Amounts are synthetic."""
 
-import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -10,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
 from auth_support import csrf, database
-from import_support import _household, drop_lines
+from import_support import _household, _object, drop_lines
 from ledger_support import cash_body
 from moneta.models import Account, Txn
 
@@ -103,10 +102,7 @@ def body(text: str) -> dict[str, object]:
     Returns:
         The object, or an empty one.
     """
-    raw = json.loads(text)
-    if not isinstance(raw, dict):
-        return {}
-    return {str(key): raw[key] for key in raw}
+    return _object(text)
 
 
 def read(client: TestClient, path: str) -> dict[str, object]:

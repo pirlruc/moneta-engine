@@ -4443,6 +4443,15 @@
         "operationId": "cashback_report_api_v1_reports_cashback_get",
         "parameters": [
           {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Year"
+            }
+          },
+          {
             "name": "program",
             "in": "query",
             "required": false,
@@ -4450,15 +4459,6 @@
               "type": "string",
               "default": "cetelem",
               "title": "Program"
-            }
-          },
-          {
-            "name": "year",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Year"
             }
           },
           {

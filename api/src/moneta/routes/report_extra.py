@@ -5,7 +5,6 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import FastAPI, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
@@ -32,6 +31,7 @@ from moneta.reports.readout import (
     trend_amounts,
 )
 from moneta.reports.settle import joint_transfer
+from moneta.routes.reports import _Span
 from moneta.settings import Settings
 
 _LEDGER_END = date(2100, 12, 31)
@@ -40,37 +40,6 @@ _WINDOW = 12
 Dimension = Literal["category", "subcategory", "tag", "beneficiary", "merchant"]
 Lang = Literal["pt-PT", "en"]
 Dialect = Literal["rfc4180", "excel-pt"]
-
-
-class _Span(BaseModel):
-    """A date window."""
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    start: date = Field(alias="from")
-    end: date = Field(alias="to")
-
-
-class _Trend(_Span):
-    """A series request."""
-
-    dimension: Dimension
-    key: str
-
-
-class _Cashback(BaseModel):
-    """A cashback year."""
-
-    program: str = "cetelem"
-    year: int
-    include_inactive: bool = False
-
-
-class _Export(_Span):
-    """A CSV request."""
-
-    lang: Lang = "pt-PT"
-    dialect: Dialect = "rfc4180"
 
 
 def add_extra_report_routes(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
@@ -132,7 +101,12 @@ def _add_trends(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
     """Register the trend series."""
 
     @app.get("/api/v1/reports/trends")
-    def trend_report(request: Request, query: Annotated[_Trend, Query()]) -> Response:
+    def trend_report(
+        request: Request,
+        query: Annotated[_Span, Query()],
+        dimension: Dimension,
+        key: str,
+    ) -> Response:
         """Return a monthly series.
 
         Returns:
@@ -141,10 +115,10 @@ def _add_trends(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         refused = _signed(request, settings, open_db, now) or _span(query.start, query.end)
         if refused is not None:
             return refused
-        if not _key_ok(query.dimension, query.key):
+        if not _key_ok(dimension, key):
             return problem(422, "invalid_body", "The body is invalid.")
         with open_db() as db:
-            amounts = trend_amounts(db, query.dimension, query.key, query.start, query.end)
+            amounts = trend_amounts(db, dimension, key, query.start, query.end)
             body = trend_document(
                 amounts,
                 query.start,
@@ -179,7 +153,12 @@ def _add_cashback(app: FastAPI, settings: Settings, open_db: Opener, now: Clock)
     """Register the cashback report."""
 
     @app.get("/api/v1/reports/cashback")
-    def cashback_report(request: Request, query: Annotated[_Cashback, Query()]) -> Response:
+    def cashback_report(
+        request: Request,
+        year: int,
+        program: str = "cetelem",
+        include_inactive: bool = False,
+    ) -> Response:
         """Return one programme for one year.
 
         Returns:
@@ -188,20 +167,15 @@ def _add_cashback(app: FastAPI, settings: Settings, open_db: Opener, now: Clock)
         refused = _signed(request, settings, open_db, now)
         if refused is not None:
             return refused
-        if not year_ok(query.year):
+        if not year_ok(year):
             return problem(422, "invalid_body", "The body is invalid.")
         with open_db() as db:
-            program = find_program(db, query.program, query.include_inactive)
-            if program is None:
+            found = find_program(db, program, include_inactive)
+            if found is None:
                 return missing()
-            opening = date(query.year, 1, 1)
-            closing = date(query.year, 12, 31)
-            body = cashback_document(
-                db,
-                program,
-                query.year,
-                pending_between(db, opening, closing),
-            )
+            opening = date(year, 1, 1)
+            closing = date(year, 12, 31)
+            body = cashback_document(db, found, year, pending_between(db, opening, closing))
         return finish(JSONResponse(body))
 
 
@@ -250,7 +224,12 @@ def _add_export(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
     """Register the CSV export."""
 
     @app.get("/api/v1/exports/transactions.csv")
-    def export_report(request: Request, query: Annotated[_Export, Query()]) -> Response:
+    def export_report(
+        request: Request,
+        query: Annotated[_Span, Query()],
+        lang: Lang = "pt-PT",
+        dialect: Dialect = "rfc4180",
+    ) -> Response:
         """Stream confirmed allocations. Pending rows are left out.
 
         Returns:
@@ -260,7 +239,7 @@ def _add_export(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         if refused is not None:
             return refused
         with open_db() as db:
-            text = export_csv(db, query.start, query.end, query.lang, query.dialect)
+            text = export_csv(db, query.start, query.end, lang, dialect)
         return _csv(text)
 
 
