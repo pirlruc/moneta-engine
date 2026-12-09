@@ -5,6 +5,7 @@ from moneta.models.allocations import Allocation, AllocationTag
 from moneta.models.base import Base
 from moneta.models.identity import AppUser, AuditLog, Session
 from moneta.models.import_rows import ImportRow
+from moneta.models.overlap import LegacyOverlap
 from moneta.models.reporting import (
     CashbackEntry,
     CashbackProgram,
@@ -50,6 +51,7 @@ __all__ = [
     "ImportRow",
     "Job",
     "LegacyLabelMap",
+    "LegacyOverlap",
     "MerchantAlias",
     "ModelRun",
     "ReclassifyItem",
