@@ -25,13 +25,18 @@ Mode = Literal["corrected", "legacy"]
 Group = Literal["month", "semester", "year"]
 
 
-class _Window(BaseModel):
-    """The period and the grouping a report reads."""
+class _Span(BaseModel):
+    """A date window."""
 
     model_config = ConfigDict(populate_by_name=True)
 
     start: date = Field(alias="from")
     end: date = Field(alias="to")
+
+
+class _Window(_Span):
+    """The period and the grouping a report reads."""
+
     mode: Mode = "corrected"
     group: Group = "month"
 

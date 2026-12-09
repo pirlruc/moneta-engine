@@ -30,6 +30,7 @@ from moneta.routes.members import add_member_routes
 from moneta.routes.model import add_model_routes
 from moneta.routes.reclassify import add_reclassify_routes
 from moneta.routes.reference import add_reference_routes
+from moneta.routes.report_extra import add_extra_report_routes
 from moneta.routes.reports import add_report_routes
 from moneta.routes.rule_probe import add_rule_probe_routes
 from moneta.routes.rules import add_rule_routes
@@ -134,6 +135,7 @@ def create_app(
     add_explain_routes(app, settings, open_db, clock)
     add_model_routes(app, settings, open_db, clock)
     add_report_routes(app, settings, open_db, clock)
+    add_extra_report_routes(app, settings, open_db, clock)
     app.get("/api/v1/ready")(_ready(open_db, settings, clock))
 
     @app.exception_handler(RequestValidationError)
