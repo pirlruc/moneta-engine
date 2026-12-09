@@ -25,6 +25,7 @@ from moneta.models import AppUser
 from moneta.routes.accounts import add_account_routes
 from moneta.routes.diagnostics import add_diagnostic_routes
 from moneta.routes.explain import add_explain_routes
+from moneta.routes.import_list import add_import_list_routes
 from moneta.routes.imports import add_import_routes
 from moneta.routes.members import add_member_routes
 from moneta.routes.model import add_model_routes
@@ -125,6 +126,7 @@ def create_app(
     add_taxonomy_routes(app, settings, open_db, clock)
     add_reference_routes(app, settings, open_db, clock)
     add_import_routes(app, settings, open_db, clock)
+    add_import_list_routes(app, settings, open_db, clock)
     add_staging_routes(app, settings, open_db, clock)
     add_transaction_routes(app, settings, open_db, clock)
     add_template_routes(app, settings, open_db, clock)
