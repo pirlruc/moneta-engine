@@ -1,4 +1,4 @@
-"""`migrate-legacy` prepares a map and refuses to apply it."""
+"""`migrate-legacy` prepares a map and can register legacy lines."""
 
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,8 +16,8 @@ _CLOCK = datetime(2024, 6, 1, tzinfo=UTC)
 
 
 def test_apply_is_refused_without_reading(session: Session) -> None:
-    """`--apply` returns 3 and does not open the path."""
-    assert main(("migrate-legacy", "--apply", "missing-workbook"), session, _CLOCK) == 3
+    """A leading flag is not a path, so the command does not open it."""
+    assert main(("migrate-legacy", "--apply", "missing-workbook"), session, _CLOCK) == 2
 
 
 def test_a_bad_command_returns_2(session: Session) -> None:
@@ -69,6 +69,7 @@ def test_a_clean_workbook_prints_no_anomaly_row(
     assert code == 0
     assert "anomalies 0\n" in out
     assert "anomaly " not in out
+    assert "registered" not in out
 
 
 def test_an_unknown_category_is_printed_and_stored_nowhere(

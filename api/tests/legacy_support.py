@@ -9,11 +9,14 @@ from sqlalchemy.orm import Session
 from auth_support import database
 from moneta.models import (
     Allocation,
+    AppUser,
     CashbackEntry,
     Category,
     HouseholdMember,
     ImportRow,
+    Job,
     LegacyLabelMap,
+    LegacyOverlap,
     ReferenceIncome,
     Scope,
     ScopeShare,
@@ -113,8 +116,16 @@ def curated_rows() -> tuple[tuple[object, ...], ...]:
     )
 
 
+_TEXTS = ("COMPRA LOJA TESTE", "COMPRA LOJA CASA", "TAXA TESTE")
+
+
 def forget(db: Session) -> None:
-    """Remove the synthetic scopes, mappings, and tags this slice writes."""
+    """Remove the synthetic scopes, mappings, tags, and legacy lines this slice writes."""
+    owned = select(AppUser.id).where(AppUser.username == "legacyapply")
+    db.execute(delete(Job).where(Job.payload == {"source": "legacy"}))
+    db.execute(delete(Txn).where(Txn.confirmed_by.in_(owned)))
+    db.execute(delete(LegacyOverlap).where(LegacyOverlap.description_norm.in_(_TEXTS)))
+    db.execute(delete(AppUser).where(AppUser.username == "legacyapply"))
     members = select(Scope.member_id).where(Scope.legacy_label.in_(PERSONAL))
     db.execute(delete(ScopeShare).where(ScopeShare.member_id.in_(members)))
     ids = list(db.scalars(members))
@@ -219,4 +230,5 @@ def ledger_ids(db: Session) -> tuple[tuple[object, ...], ...]:
         tuple(db.scalars(select(SettlementAdjustment.id))),
         tuple(db.scalars(select(ImportRow.id))),
         tuple(db.scalars(select(ReferenceIncome.id))),
+        tuple(db.scalars(select(LegacyOverlap.id))),
     )

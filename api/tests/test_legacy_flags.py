@@ -46,3 +46,12 @@ def test_a_bad_member_flag_is_refused() -> None:
     assert _args(("book.xlsx", "--member", "=Ada")) is None
     assert _args(("book.xlsx", "--member", "Isolada - A=")) is None
     assert _args(("book.xlsx", "--bogus", "1")) is None
+
+
+def test_apply_and_user_flags_are_parsed() -> None:
+    """An apply flag keeps the user, and a blank user is refused."""
+    parsed = _args(("book.xlsx", "--apply", "--user", "ada"))
+    assert parsed is not None
+    assert parsed.apply is True
+    assert parsed.user == "ada"
+    assert _args(("book.xlsx", "--user", "  ")) is None
