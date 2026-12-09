@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.diagnostics import queue_lint
 from moneta.jobs.queue import enqueue
+from moneta.migration.carry import carried_parts
 from moneta.models import Account, ImportBatch, ImportRow
 from moneta.rules.document import ruleset_version
 from moneta.rules.facts import staged_of
@@ -103,10 +104,10 @@ def _apply(db: DbSession, account: Account, rows: list[ImportRow]) -> int:
         return 0
     version = ruleset_version(db)
     found = _score(db, tuple(built))
-    for row in kept:
+    for row, line in zip(kept, built, strict=True):
         proposal = found.get(str(row.id))
         if proposal is not None:
-            _store(row, proposal, version)
+            _store(db, row, proposal, version, line)
     return len(kept)
 
 
@@ -128,18 +129,38 @@ def _score(db: DbSession, lines: tuple[PipelineLine, ...]) -> dict[str, Pipeline
     return {item.line_id: item for item in classify_batch(data)}
 
 
-def _store(row: ImportRow, proposal: PipelineProposal, version: int) -> None:
+def _store(
+    db: DbSession,
+    row: ImportRow,
+    proposal: PipelineProposal,
+    version: int,
+    line: PipelineLine,
+) -> None:
     """Replace the proposal and its hash. The row stays pending."""
     allocations = [_part(part) for part in proposal.parts]
+    source = proposal.source
     confidence = min(proposal.scope_confidence, proposal.label_confidence)
     band = confidence_band(proposal.scope_confidence, proposal.label_confidence, _THRESHOLD)
+    default_scope = proposal.source == "fallback"
+    carried = carried_parts(
+        db,
+        line.link.value_date,
+        line.link.description_norm,
+        line.link.amount_minor,
+    )
+    if carried is not None:
+        allocations = carried
+        source = "legacy"
+        confidence = Decimal(1)
+        band = confidence_band(confidence, confidence, _THRESHOLD)
+        default_scope = False
     row.proposal = {
         "allocations": allocations,
-        "source": proposal.source,
+        "source": source,
         "hash": proposal_digest(allocations).hex(),
         "confidence": str(confidence),
         "band": band.value,
-        "default_scope": proposal.source == "fallback",
+        "default_scope": default_scope,
         "possible_duplicate_of": None,
     }
     row.proposal_hash = proposal_digest(allocations)

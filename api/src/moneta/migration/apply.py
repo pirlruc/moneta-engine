@@ -61,18 +61,19 @@ def apply_book(
     )
 
 
-def claim(
+def matching_rows(
     db: DbSession,
     value_date: date,
     norm: str,
     amount_minor: int,
 ) -> tuple[LegacyOverlap, ...] | None:
-    """Delete a subset of staged rows that sums to one new line.
+    """Find a subset of staged rows that sums to one new line.
 
-    At most eight rows of the same day and description are searched.
+    At most eight rows of the same day and description are searched. Nothing
+    is deleted.
 
     Returns:
-        The rows that were removed, or None when nothing sums to the amount.
+        The rows, or None when nothing sums to the amount.
     """
     stmt = (
         select(LegacyOverlap)
@@ -84,7 +85,23 @@ def claim(
     chosen = matching_subset(parts, amount_minor)
     if chosen is None:
         return None
-    matched = _take(rows, chosen)
+    return _take(rows, chosen)
+
+
+def claim(
+    db: DbSession,
+    value_date: date,
+    norm: str,
+    amount_minor: int,
+) -> tuple[LegacyOverlap, ...] | None:
+    """Delete a subset of staged rows that sums to one new line.
+
+    Returns:
+        The rows that were removed, or None when nothing sums to the amount.
+    """
+    matched = matching_rows(db, value_date, norm, amount_minor)
+    if matched is None:
+        return None
     for row in matched:
         db.delete(row)
     db.flush()
