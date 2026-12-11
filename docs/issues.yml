@@ -189,9 +189,10 @@ milestones:
         decision: >-
           In the context of serving the ledger API from one image, facing
           an application size gate of 300 MB, we decided to keep numpy,
-          scipy, and scikit-learn in that image and raise the ceiling to
-          400 MB, to achieve scoring without a second runtime, accepting a
-          larger image than the org default.
+          scipy, and scikit-learn in that image, raise the ceiling to
+          400 MB, and accept 90% layer efficiency, to achieve scoring
+          without a second runtime, accepting a larger image than the
+          org default.
         acceptance_criteria:
           - docs/guardrail-deviations.yml records DOCKER-PERF-001 at 400 MB
           - The container build uses that ceiling

@@ -21,6 +21,17 @@ deviations:
     owner: pirlruc
     approved_by: Engineering Lead
     review: 2026-12-24
+  - id: DOCKER-PERF-001
+    key: min_image_efficiency_percent
+    org_default: 95
+    repo_value: 90
+    why: >-
+      Bookworm security updates replace files that already exist in the
+      base layer, so the measured efficiency is 93%.
+    epic: ME-006
+    owner: pirlruc
+    approved_by: Engineering Lead
+    review: 2026-12-24
 
 # Parameterized guardrail — the org default is a number and the repo uses a different one.
 # Lowering a gate requires `epic` and `approved_by`.

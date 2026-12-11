@@ -46,8 +46,9 @@ jobs:
       scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
       blocking: true
       size_class: application
-      # DOCKER-PERF-001. The classifier wheels keep the rootfs above 300 MB.
+      # DOCKER-PERF-001. Classifier wheels, and security updates replace base files.
       image_max_size_mb: 400
+      min_image_efficiency_percent: 90
       image_title: moneta-engine
       image_description: HTTP API for a personal expense ledger. A line is stored only after a person confirms it.
 
