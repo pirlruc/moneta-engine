@@ -1,0 +1,83 @@
+# containerdevops 6.14.0. uses: and scripts_ref are that tag's commit (CI-034).
+
+name: Container
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  lint:
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    uses: pirlruc/containerdevops/.github/workflows/container-lint.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+    with:
+      dockerfile: Dockerfile
+      scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
+      blocking: true
+
+  build:
+    needs: lint
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    permissions:
+      contents: read
+      packages: write
+    uses: pirlruc/containerdevops/.github/workflows/container-build.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+    with:
+      context: .
+      dockerfile: Dockerfile
+      image_name: moneta-engine:ci
+      handoff_package: moneta-engine
+      structure_test_config: container-structure-test.yml
+      scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
+      blocking: true
+      size_class: application
+      image_title: moneta-engine
+      image_description: HTTP API for a personal expense ledger. A line is stored only after a person confirms it.
+
+  scan:
+    needs: build
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      security-events: write
+    uses: pirlruc/containerdevops/.github/workflows/container-scan.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+    with:
+      image: ${{ format('ghcr.io/{0}/{1}@{2}', github.repository_owner, needs.build.outputs.handoff_package, needs.build.outputs.digest) }}
+      scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
+      blocking: true
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: pirlruc/containerdevops/.github/workflows/container-publish.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+    with:
+      image_name: moneta-engine
+      structure_test_config: container-structure-test.yml
+      scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
+      sign: true
+      tag_latest: true
+      blocking: true
+      verify_command: /opt/moneta/.venv/bin/python -c "import moneta.entry"
+      image_title: moneta-engine
+      image_description: HTTP API for a personal expense ledger. A line is stored only after a person confirms it.
+      image_documentation: https://github.com/pirlruc/moneta-engine/blob/main/README.md
+      image_url: https://github.com/pirlruc/moneta-engine
