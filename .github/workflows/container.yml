@@ -22,7 +22,7 @@ jobs:
       contents: read
       packages: read
       security-events: write
-    uses: pirlruc/containerdevops/.github/workflows/container-lint.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+    uses: pirlruc/containerdevops/.github/workflows/container-lint.yml@b556d6490dd6470d3488b973c91545d43427a2ce # 6.16.0
     with:
       dockerfile: Dockerfile
       scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
@@ -36,7 +36,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: pirlruc/containerdevops/.github/workflows/container-build.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+    uses: pirlruc/containerdevops/.github/workflows/container-build.yml@b556d6490dd6470d3488b973c91545d43427a2ce # 6.16.0
     with:
       context: .
       dockerfile: Dockerfile
@@ -60,7 +60,7 @@ jobs:
       contents: read
       packages: read
       security-events: write
-    uses: pirlruc/containerdevops/.github/workflows/container-scan.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+    uses: pirlruc/containerdevops/.github/workflows/container-scan.yml@b556d6490dd6470d3488b973c91545d43427a2ce # 6.16.0
     with:
       image: ${{ format('ghcr.io/{0}/{1}@{2}', github.repository_owner, needs.build.outputs.handoff_package, needs.build.outputs.digest) }}
       scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
@@ -73,7 +73,7 @@ jobs:
       packages: write
       id-token: write
       attestations: write
-    uses: pirlruc/containerdevops/.github/workflows/container-publish.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+    uses: pirlruc/containerdevops/.github/workflows/container-publish.yml@b556d6490dd6470d3488b973c91545d43427a2ce # 6.16.0
     with:
       image_name: moneta-engine
       structure_test_config: container-structure-test.yml
