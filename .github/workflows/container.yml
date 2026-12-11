@@ -76,7 +76,8 @@ jobs:
     uses: pirlruc/containerdevops/.github/workflows/container-publish.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
     with:
       image_name: moneta-engine
-      structure_test_config: container-structure-test.yml
+      # The build job runs container-structure-test. Publishing skips it:
+      # the pinned verifier tags the arm64 image and then requests amd64.
       scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
       sign: true
       tag_latest: true
