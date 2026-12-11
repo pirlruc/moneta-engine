@@ -23,8 +23,11 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Install the workspace
+        run: uv sync --frozen --all-packages --no-dev
+
       - name: Export the OpenAPI document
-        run: uv run python scripts/export-openapi.py openapi.json
+        run: uv run --frozen --no-sync python scripts/export-openapi.py openapi.json
 
       - name: Attach the document to the release
         env:

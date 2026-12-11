@@ -81,7 +81,7 @@ jobs:
       sign: true
       tag_latest: true
       blocking: true
-      verify_command: /opt/moneta/.venv/bin/python -c "import moneta.entry"
+      verify_command: /opt/moneta/.venv/bin/python -m moneta.entry
       image_title: moneta-engine
       image_description: HTTP API for a personal expense ledger. A line is stored only after a person confirms it.
       image_documentation: https://github.com/pirlruc/moneta-engine/blob/main/README.md
