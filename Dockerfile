@@ -43,6 +43,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH=/opt/moneta/bin:/opt/moneta/.venv/bin:/usr/local/bin:/usr/bin:/bin
 
 RUN set -eu; \
+    find /opt/moneta/.venv -type d \( -name tests -o -name __pycache__ \) -prune -exec rm -rf {} +; \
+    find / \( -path /proc -o -path /sys -o -path /dev \) -prune -o -type f -perm /6000 -exec chmod a-s {} +; \
     for path in /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13 \
         /opt/moneta/.venv/bin/pip /opt/moneta/.venv/bin/pip3 /opt/moneta/.venv/bin/pip3.13; do \
       if [ -e "${path}" ]; then rm -f "${path}"; fi; \

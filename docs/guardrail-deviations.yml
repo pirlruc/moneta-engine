@@ -8,7 +8,19 @@
 #
 # Being stricter than the org default is always allowed and needs no entry here.
 
-deviations: []
+deviations:
+  - id: DOCKER-PERF-001
+    key: image_max_size_mb
+    org_default: 300
+    repo_value: 400
+    why: >-
+      Scoring runs in the API process, so the image carries numpy, scipy,
+      and scikit-learn. Removing packaged tests still leaves the rootfs
+      above 300 MB.
+    epic: ME-006
+    owner: pirlruc
+    approved_by: Engineering Lead
+    review: 2026-12-24
 
 # Parameterized guardrail — the org default is a number and the repo uses a different one.
 # Lowering a gate requires `epic` and `approved_by`.
