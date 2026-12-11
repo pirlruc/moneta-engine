@@ -1,0 +1,50 @@
+schemaVersion: "2.0.0"
+metadataTest:
+  user: "10001:10001"
+  envVars:
+    - key: PYTHONDONTWRITEBYTECODE
+      value: "1"
+    - key: PYTHONUNBUFFERED
+      value: "1"
+  cmd: ["serve"]
+  entrypoint: ["moneta"]
+commandTests:
+  - name: "import the package"
+    command: "/opt/moneta/.venv/bin/python"
+    args: ["-c", "import moneta.entry; print(moneta.entry.main(()))"]
+    expectedOutput: ["2"]
+  - name: "no setuid or setgid files"
+    command: "/opt/moneta/.venv/bin/python"
+    args:
+      - "-c"
+      - |
+        import os, sys
+        bad = []
+        skip = {"proc", "sys", "dev"}
+        for root, dirs, files in os.walk("/"):
+            dirs[:] = [item for item in dirs if item not in skip]
+            for name in files:
+                path = os.path.join(root, name)
+                try:
+                    mode = os.lstat(path).st_mode
+                except OSError:
+                    continue
+                if mode & 0o6000:
+                    bad.append(path)
+        sys.exit(1 if bad else 0)
+fileExistenceTests:
+  - name: "entrypoint"
+    path: "/opt/moneta/bin/moneta"
+    shouldExist: true
+  - name: "migrations"
+    path: "/opt/moneta/api/migrations"
+    shouldExist: true
+  - name: "uv absent"
+    path: "/uv"
+    shouldExist: false
+  - name: "pip absent"
+    path: "/usr/local/bin/pip"
+    shouldExist: false
+  - name: "venv pip absent"
+    path: "/opt/moneta/.venv/bin/pip"
+    shouldExist: false

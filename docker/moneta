@@ -1,0 +1,8 @@
+#!/opt/moneta/.venv/bin/python
+"""Image entrypoint. Arguments are the process command."""
+
+import sys
+
+from moneta.entry import main
+
+raise SystemExit(main(sys.argv[1:]))

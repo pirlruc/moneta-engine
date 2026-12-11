@@ -1,0 +1,34 @@
+vulnerabilities:
+  - id: CVE-2023-45853
+    statement: Debian will not fix this zlib minizip overflow. Bookworm has no newer zlib.
+    expired_at: 2026-12-24T00:00:00Z
+  - id: CVE-2025-69720
+    statement: Bookworm ncurses has no fixed package. The API does not link ncurses.
+    expired_at: 2026-12-24T00:00:00Z
+  - id: CVE-2025-7458
+    statement: Bookworm sqlite has no fixed package. The API uses PostgreSQL.
+    expired_at: 2026-12-24T00:00:00Z
+  - id: CVE-2026-11822
+    statement: Bookworm sqlite has no fixed package. The API uses PostgreSQL.
+    expired_at: 2026-12-24T00:00:00Z
+  - id: CVE-2026-11824
+    statement: Bookworm sqlite has no fixed package. The API uses PostgreSQL.
+    expired_at: 2026-12-24T00:00:00Z
+  - id: CVE-2026-119373
+    statement: Bookworm sqlite has no fixed package. The API uses PostgreSQL.
+    expired_at: 2026-12-24T00:00:00Z
+  - id: CVE-2026-119379
+    statement: Bookworm sqlite has no fixed package. The API uses PostgreSQL.
+    expired_at: 2026-12-24T00:00:00Z
+  - id: CVE-2026-16742
+    statement: Bookworm systemd libraries have no fixed package. The process does not use systemd-homed.
+    expired_at: 2026-12-24T00:00:00Z
+  - id: CVE-2026-41992
+    statement: Bookworm gzip has no fixed package. The server does not invoke gzip.
+    expired_at: 2026-12-24T00:00:00Z
+  - id: CVE-2026-54369
+    statement: Bookworm libacl has no fixed package. Core utilities require the library.
+    expired_at: 2026-12-24T00:00:00Z
+  - id: CVE-2026-9538
+    statement: Bookworm perl-base has no fixed package. The server does not invoke perl.
+    expired_at: 2026-12-24T00:00:00Z

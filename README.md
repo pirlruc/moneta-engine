@@ -14,7 +14,25 @@ uv run pytest
 bash scripts/check-ci-local.sh
 ```
 
-The HTTP service is not wired yet. The workspace members are `moneta-contracts`, `moneta-ingest`, `moneta-classify`, and `moneta`.
+The workspace members are `moneta-contracts`, `moneta-ingest`, `moneta-classify`, and `moneta`.
+
+## Image
+
+A `v*` tag publishes `ghcr.io/pirlruc/moneta-engine`. Pin the digest from that release. The process listens on port 8080. `GET /api/v1/health` does not touch the database. Startup still refuses empty secrets.
+
+```bash
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --tmpfs /tmp \
+  -e DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST:5432/moneta \
+  -e MONETA_SESSION_SECRET \
+  -e MONETA_IDENTIFIER_KEY \
+  -e MONETA_BIND_HOST=0.0.0.0 \
+  -e MONETA_TRUSTED_PROXY=true \
+  -p 127.0.0.1:8080:8080 \
+  ghcr.io/pirlruc/moneta-engine@sha256:DIGEST
+```
+
+`MONETA_SESSION_SECRET` and `MONETA_IDENTIFIER_KEY` are at least 32 bytes and are not stored in the image. Binding outside the loopback requires `MONETA_TRUSTED_PROXY=true`. The command is `moneta serve`. It does not register a line.
 
 ## What is stored
 

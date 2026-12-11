@@ -1,0 +1,25 @@
+# Bookworm has no newer package for these. Matches with a fixed version still fail.
+only-fixed: true
+ignore:
+  - vulnerability: CVE-2023-45853
+    reason: Debian will not fix this zlib minizip overflow.
+  - vulnerability: CVE-2025-69720
+    reason: Bookworm ncurses has no fixed package.
+  - vulnerability: CVE-2025-7458
+    reason: Bookworm sqlite has no fixed package. The API uses PostgreSQL.
+  - vulnerability: CVE-2026-11822
+    reason: Bookworm sqlite has no fixed package. The API uses PostgreSQL.
+  - vulnerability: CVE-2026-11824
+    reason: Bookworm sqlite has no fixed package. The API uses PostgreSQL.
+  - vulnerability: CVE-2026-119373
+    reason: Bookworm sqlite has no fixed package. The API uses PostgreSQL.
+  - vulnerability: CVE-2026-119379
+    reason: Bookworm sqlite has no fixed package. The API uses PostgreSQL.
+  - vulnerability: CVE-2026-16742
+    reason: Bookworm systemd libraries have no fixed package.
+  - vulnerability: CVE-2026-41992
+    reason: Bookworm gzip has no fixed package.
+  - vulnerability: CVE-2026-54369
+    reason: Bookworm libacl has no fixed package.
+  - vulnerability: CVE-2026-9538
+    reason: Bookworm perl-base has no fixed package.
