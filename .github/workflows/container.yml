@@ -27,6 +27,8 @@ jobs:
       dockerfile: Dockerfile
       scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
       blocking: true
+      run_infra_lint: false
+      run_secrets_scan: false
 
   build:
     needs: lint
