@@ -49,6 +49,7 @@
 | P5 T3 | Merged to `main` in pull requests #61 (`df79610`) and #63 (`e7e9271`). `parity-report` prints monthly joint totals in legacy and corrected mode, and each adult's share of the joint total. It then compares those legacy totals with cached month cells found by header. Each column prints months compared, months equal, and the largest gap. Legacy mode omits health and any expense name outside the old column set. Cash and card rows are counted as `unscoped` because those sheets have no scope. The command does not register a line and does not print a description. |
 | P6 T1 | Merged to `main` in pull request #65 (`233770c`). `GET /api/v1/reports/joint` and `GET /api/v1/reports/members/{member_id}` total confirmed lines for `from`/`to`, in `corrected` or `legacy` mode, grouped by `month`, `semester`, or `year`. Legacy mode omits health. A member's share is the joint total times that member's basis points. Pending staged rows in the period are a count and a total, and they are not included in the figures. |
 | P9 T1 | `6b47f04` (PR #71). The engine image listens with `moneta serve` on port 8080. `GET /api/v1/health` does not touch the database. A bind outside the loopback needs `MONETA_TRUSTED_PROXY`. The image command does not register a line. `moneta worker` is still the library CLI, not this entry point. Container lint runs hadolint only. The nested ci-lint image is not readable from this repository, and the quality workflow still scans secrets. DOCKER-PERF-001 is recorded at 400 MB and 90% efficiency (ME-006) because the classifier wheels exceed 300 MB and security updates replace base files. The image installs the current bookworm security updates. CVEs with no bookworm fix are listed in `.trivyignore.yaml` until 2026-12-24. Grype fails only when a fixed package exists. |
+| P9 T2 | Tag `v0.1.0` is `7c1652b`. The index is `ghcr.io/pirlruc/moneta-engine@sha256:9ff48d8593f625529d4b85654b9049ba280490adc9b1ac9236efc56b85b95f73`. linux/amd64 is `sha256:4c7e670eece9b6465d1e6d4c74f3e3f1c1e767f9b210326f1d9d4748e39dc462`. linux/arm64 is `sha256:736d2cba3eb3f28cef065ef19b8e5cbafabfcf2ee1aa38dae98ec355ce6f4441`. Cosign validated the index signature. The SBOM is the build attestation. The OpenAPI asset matches `8886e2b54de46fa628784fb8c4f4086487049378d884380401ca2c86d1841efa`. [moneta-web](https://github.com/pirlruc/moneta-web) pins `v0.1.0` at `40b6c89` (PR #36). The image command does not register a line. | |
 | P6 T2 | Merged to `main` in pull request #67 (`0fc122c`). `GET /api/v1/reports/dashboard` returns one month: income, expenses, savings, the savings rate, invested amount, Cetelem cashback, pending count, category totals with a twelve-month average, the twelve months ending that month, a transfer figure, unexplained cash, the latest imports, and the top merchants. `GET /api/v1/reports/annual` stacks expense years. `GET /api/v1/reports/trends` and `GET /api/v1/reports/tags` read a period of at most 120 months. `GET /api/v1/reports/cashback` reads one programme year. `GET /api/v1/reports/cash` itemizes cash. `GET /api/v1/reports/card-reconciliation` compares each statement with its settlement. `GET /api/v1/exports/transactions.csv` streams one row per allocation in `pt-PT` or `en`, with `rfc4180` or `excel-pt`. Pending rows are counted and left out. The transfer figure is present only when exactly two adults have a personal scope. None of these routes registers a line. |
 
 ## Commands
@@ -73,6 +74,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Known pitfalls
 
+- Publish smoke commands are split on spaces and must not contain quotes. Publish does not run container-structure-test: the pinned verifier tags the arm64 image and then requests amd64. The build job still runs that config.
 - `scripts/check-submodule-pins.sh` reads `HEAD:path`. Stage the gitlinks before the first commit, or the index fallback applies only when `HEAD` does not exist.
 - Personal data files are rejected even when gitignored if they get force-added. The check reads `git ls-files`.
 - `ghcr.io/pirlruc/ci-lint` and `ghcr.io/pirlruc/ci-python` are private. This repository can pull them after the package grant. `.syft.yaml` excludes the `.devops` checkout from the app SBOM so the toolchain's `filelock` findings are not scored as this application's.
@@ -102,10 +104,11 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. Release `v0.1.0` (P9 T2). The engine tag publishes this image. The web repo then pins the OpenAPI asset. Do not register an imported line without confirmation.
+1. Homelab stack (P9 T3) in the catalog repository, then the SOPS env. The image command is still only `serve`. `moneta worker` returns 2. Do not register an imported line without confirmation.
 
 ## Recent history
 
+- `7c1652b` — `v0.1.0` publishes the signed image (PR #76). The index digest is `sha256:9ff48d8593f625529d4b85654b9049ba280490adc9b1ac9236efc56b85b95f73`.
 - `6b47f04` — `feat(image): serve the ledger API from a pinned image` (PR #71). `moneta serve` listens on port 8080 and does not register a line.
 - `chore(scaffold): bootstrap the moneta-engine workspace` — pins, four members, data-file guard, CI caller. On `feature-bootstrap`.
 - Pull request #2 merged the contracts onto `main` (`69401e6`).
@@ -176,4 +179,4 @@ uv run alembic upgrade head && uv run alembic check
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
-*Last updated: 2026-12-11 (engine image, `6b47f04`)*
+*Last updated: 2026-12-11 (v0.1.0, `7c1652b`)*
