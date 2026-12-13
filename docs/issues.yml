@@ -4,7 +4,7 @@ milestones:
   - name: Phase 1 — Foundation
     epics:
       - id: ME-001
-        status: open
+        status: done
         title: Choose the engine stack
         overview:
           problem: >-
@@ -67,7 +67,7 @@ milestones:
               - PY-RUN-003
               - PY-TEST-002
       - id: ME-003
-        status: open
+        status: done
         title: Authenticate a two-user household
         overview:
           problem: >-
@@ -105,7 +105,7 @@ milestones:
               - PY-SEC-005
               - PY-SEC-006
       - id: ME-004
-        status: open
+        status: done
         title: Edit the household and the taxonomy
         overview:
           problem: >-
@@ -142,7 +142,7 @@ milestones:
               - APP-HTTP-001
               - PY-TEST-002
       - id: ME-005
-        status: open
+        status: done
         title: Publish the OpenAPI document
         overview:
           problem: >-
@@ -178,7 +178,7 @@ milestones:
             guardrail_refs:
               - PY-API-001
       - id: ME-006
-        status: open
+        status: done
         title: Allow the engine image to carry the classifier wheels
         overview:
           problem: >-
@@ -200,7 +200,7 @@ milestones:
           - DOCKER-PERF-001
         tasks:
           - id: ME-006-T1
-            status: open
+            status: done
             title: Record the image size ceiling
             instructions:
               files:
