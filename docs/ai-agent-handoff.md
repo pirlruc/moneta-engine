@@ -51,6 +51,7 @@
 | P9 T1 | `6b47f04` (PR #71). The engine image listens with `moneta serve` on port 8080. `GET /api/v1/health` does not touch the database. A bind outside the loopback needs `MONETA_TRUSTED_PROXY`. The image command does not register a line. `moneta worker` is still the library CLI, not this entry point. Container lint runs hadolint only. The nested ci-lint image is not readable from this repository, and the quality workflow still scans secrets. DOCKER-PERF-001 is recorded at 400 MB and 90% efficiency (ME-006) because the classifier wheels exceed 300 MB and security updates replace base files. The image installs the current bookworm security updates. CVEs with no bookworm fix are listed in `.trivyignore.yaml` until 2026-12-24. Grype fails only when a fixed package exists. |
 | P9 T2 | Tag `v0.1.0` is `7c1652b`. The index is `ghcr.io/pirlruc/moneta-engine@sha256:9ff48d8593f625529d4b85654b9049ba280490adc9b1ac9236efc56b85b95f73`. linux/amd64 is `sha256:4c7e670eece9b6465d1e6d4c74f3e3f1c1e767f9b210326f1d9d4748e39dc462`. linux/arm64 is `sha256:736d2cba3eb3f28cef065ef19b8e5cbafabfcf2ee1aa38dae98ec355ce6f4441`. Cosign validated the index signature. The SBOM is the build attestation. The OpenAPI asset matches `8886e2b54de46fa628784fb8c4f4086487049378d884380401ca2c86d1841efa`. [moneta-web](https://github.com/pirlruc/moneta-web) pins `v0.1.0` at `40b6c89` (PR #36). The image command does not register a line. |
 | P9 T3 | The catalog stack is [homelab-docker-catalog](https://github.com/NidavellirMetal/homelab-docker-catalog) `8b84229` (PR #95). The fleet submodule pin is [homelab-fleet-gitops](https://github.com/NidavellirMetal/homelab-fleet-gitops) `e413a7d` (PR #92). The three runtime keys are ciphertext in that repo (PR #91). The stack publishes no host ports. `moneta worker` on the published image still returns 2. The worker health check only imports `moneta.entry`. Nothing in the stack registers an imported line. |
+| P9 T4 | The fleet backup unit dumps the database with `pg_dump -Fc` and restores it with `pg_restore`. The timer unit is nightly (RPO 24 h, RTO 1 h). A throwaway PostgreSQL 18.6 pair round-tripped one probe row. `parity-report` on a synthetic workbook printed the joint column and exited 0. It does not read the restored database. The published image command is still `serve`. The homelab guests were not reachable, so the role was not applied there. |
 | P6 T2 | Merged to `main` in pull request #67 (`0fc122c`). `GET /api/v1/reports/dashboard` returns one month: income, expenses, savings, the savings rate, invested amount, Cetelem cashback, pending count, category totals with a twelve-month average, the twelve months ending that month, a transfer figure, unexplained cash, the latest imports, and the top merchants. `GET /api/v1/reports/annual` stacks expense years. `GET /api/v1/reports/trends` and `GET /api/v1/reports/tags` read a period of at most 120 months. `GET /api/v1/reports/cashback` reads one programme year. `GET /api/v1/reports/cash` itemizes cash. `GET /api/v1/reports/card-reconciliation` compares each statement with its settlement. `GET /api/v1/exports/transactions.csv` streams one row per allocation in `pt-PT` or `en`, with `rfc4180` or `excel-pt`. Pending rows are counted and left out. The transfer figure is present only when exactly two adults have a personal scope. None of these routes registers a line. |
 
 ## Commands
@@ -105,10 +106,11 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. Backup sidecar and a restore drill (P9 T4). The published image command is still only `serve`. `moneta worker` returns 2. Do not register an imported line without confirmation.
+1. Close-out (P9 T5): issues sync still waits on the Phase 1 milestone. Do not sync until that milestone exists. The published image command is still only `serve`. `moneta worker` returns 2. Do not register an imported line without confirmation.
 
 ## Recent history
 
+- The fleet backup unit dumps Postgres with `pg_dump -Fc`. A throwaway restore returned the probe row. `parity-report` does not read that database.
 - Catalog `8b84229` and fleet `e413a7d` pin the homelab stack. The published image command is still only `serve`.
 - `7c1652b` — `v0.1.0` publishes the signed image (PR #76). The index digest is `sha256:9ff48d8593f625529d4b85654b9049ba280490adc9b1ac9236efc56b85b95f73`.
 - `6b47f04` — `feat(image): serve the ledger API from a pinned image` (PR #71). `moneta serve` listens on port 8080 and does not register a line.
@@ -181,4 +183,4 @@ uv run alembic upgrade head && uv run alembic check
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
-*Last updated: 2026-12-12 (P9 T3 catalog `8b84229`, fleet `e413a7d`).*
+*Last updated: 2026-12-13 (P9 T4 custom-format dump, RPO 24 h, RTO 1 h).*
