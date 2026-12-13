@@ -34,6 +34,18 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 
 `MONETA_SESSION_SECRET` and `MONETA_IDENTIFIER_KEY` are at least 32 bytes and are not stored in the image. Binding outside the loopback requires `MONETA_TRUSTED_PROXY=true`. The command is `moneta serve`. It does not register a line.
 
+## Backup and restore
+
+The ledger state is the Postgres database. The recovery point is 24 hours and the recovery time is 1 hour. The homelab backup unit runs `pg_dump -Fc --no-owner` as the database user and stores that custom-format dump with restic. It does not copy the Postgres data directory.
+
+Restore the dump into an empty PostgreSQL 18 database:
+
+```bash
+pg_restore --no-owner --clean --if-exists --exit-on-error -d moneta moneta.dump
+```
+
+`moneta parity-report` reads a workbook and does not read this database. The published image command is `serve` and does not run that report. Restoring a dump does not register a line.
+
 ## What is stored
 
 Uploaded files are not kept. Account identifiers are stored as a keyed hash plus the last four characters. Do not commit statements, workbooks, or exports. `scripts/check-no-data-files.sh` rejects those files outside `tests/fixtures/synthetic/`.
