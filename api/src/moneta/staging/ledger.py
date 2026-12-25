@@ -148,6 +148,8 @@ def _mirror(db: DbSession, txn: Txn, words: _Text, line: _Amounts, actor: _Actor
         occurrence=0,
         confirmed_by=actor.user_id,
         confirmed_at=actor.now,
+        created_at=actor.now,
+        updated_at=actor.now,
     )
     db.add(mirror)
     db.flush()
@@ -212,6 +214,8 @@ def _txn(db: DbSession, row: ImportRow, words: _Text, line: _Amounts, actor: _Ac
         occurrence=row.occurrence,
         confirmed_by=actor.user_id,
         confirmed_at=actor.now,
+        created_at=actor.now,
+        updated_at=actor.now,
     )
 
 

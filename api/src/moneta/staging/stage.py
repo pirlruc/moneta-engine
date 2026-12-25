@@ -360,6 +360,8 @@ def _edited(db: DbSession, batch_id: UUID) -> bool:
         .where(
             Txn.batch_id == batch_id,
             Txn.updated_at > Txn.confirmed_at,
+            # Lines registered by 0.1.0 took `updated_at` from the database clock.
+            Txn.updated_at != Txn.created_at,
         )
     )
     return int(db.scalar(stmt) or 0) > 0
