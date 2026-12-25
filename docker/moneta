@@ -3,6 +3,9 @@
 
 import sys
 
-from moneta.entry import main
+# A parser process runs this file again before it parses. Keep the guard, and keep the import
+# inside it: with the whole application loaded, the child is over its address-space limit.
+if __name__ == "__main__":
+    from moneta.entry import main
 
-raise SystemExit(main(sys.argv[1:]))
+    raise SystemExit(main(sys.argv[1:]))

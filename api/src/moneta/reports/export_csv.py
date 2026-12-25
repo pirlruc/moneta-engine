@@ -1,5 +1,6 @@
 """A portable CSV of confirmed allocations. Pending rows are left out."""
 
+import re
 from collections.abc import Iterator
 from datetime import date
 
@@ -38,6 +39,24 @@ _HEADERS = {
         "nota",
     ),
 }
+
+
+# A spreadsheet reads a cell as a formula when it starts with one of these signs, also behind
+# blanks or quotes, and also after a character that another locale splits on. A run of blanks
+# stops at a tab or a line break: each of those starts a match of its own, so the time is linear.
+_FORMULA = re.compile(r"""(^|[;,\t\r\n])(?=[^\S\t\r\n]*(?:["'][^\S\t\r\n]*)*[=+\-@＝＋－＠])""")
+
+
+def safe_text(text: str) -> str:
+    """Put an apostrophe before anything a spreadsheet would run as a formula.
+
+    Returns:
+        The text a spreadsheet shows as text. Other text is unchanged.
+    """
+    marked = _FORMULA.sub(r"\1'", text)
+    if marked[:1] in ("\t", "\r", "\n"):
+        return "'" + marked
+    return marked
 
 
 def format_money(amount: int, decimal: str) -> str:
@@ -147,16 +166,16 @@ def _cells(
     return (
         str(row[0]),
         str(row[1]),
-        _note(row[2]),
-        _note(row[3]),
-        _note(row[4]),
+        safe_text(_note(row[2])),
+        safe_text(_note(row[3])),
+        safe_text(_note(row[4])),
         _money(row[5], decimal),
-        _note(row[6]),
-        _label(row[7], lang),
-        _label(row[8], lang),
-        _label(row[9], lang),
-        tags.get(row[11], ""),
-        _note(row[10]),
+        safe_text(_note(row[6])),
+        safe_text(_label(row[7], lang)),
+        safe_text(_label(row[8], lang)),
+        safe_text(_label(row[9], lang)),
+        safe_text(tags.get(row[11], "")),
+        safe_text(_note(row[10])),
     )
 
 

@@ -13,6 +13,16 @@ commandTests:
     command: "/opt/moneta/.venv/bin/python"
     args: ["-c", "import moneta.entry; print(moneta.entry.main(()))"]
     expectedOutput: ["2"]
+  # A parser process runs the entry script again. It must not serve, and must not load the app:
+  # that fills its address-space limit, and every upload fails.
+  - name: "the entry script is safe to run again in a parser process"
+    command: "/opt/moneta/.venv/bin/python"
+    args:
+      - "-c"
+      - |
+        import runpy, sys
+        runpy.run_path("/opt/moneta/bin/moneta", run_name="__mp_main__")
+        sys.exit(1 if "moneta.app" in sys.modules else 0)
   - name: "the application is read-only for the runtime user"
     command: "/opt/moneta/.venv/bin/python"
     args:

@@ -29,6 +29,13 @@ class ParseError(Exception):
         super().__init__(self.code)
 
 
+class SandboxError(Exception):
+    """The parser process could not start. The file was not read."""
+
+    def __init__(self) -> None:
+        super().__init__("parser_unavailable")
+
+
 def _known(code: str) -> str:
     if code not in _CODES:
         raise ValueError("unknown parse code")
