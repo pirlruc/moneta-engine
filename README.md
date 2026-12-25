@@ -28,12 +28,21 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
   -e MONETA_SESSION_SECRET \
   -e MONETA_IDENTIFIER_KEY \
   -e MONETA_BIND_HOST=0.0.0.0 \
-  -e MONETA_TRUSTED_PROXY=true \
+  -e MONETA_TRUSTED_PROXIES=172.20.0.5 \
   -p 127.0.0.1:8080:8080 \
   ghcr.io/pirlruc/moneta-engine@sha256:9ff48d8593f625529d4b85654b9049ba280490adc9b1ac9236efc56b85b95f73
 ```
 
-`MONETA_SESSION_SECRET` and `MONETA_IDENTIFIER_KEY` are at least 32 bytes and are not stored in the image. Binding outside the loopback requires `MONETA_TRUSTED_PROXY=true`. The command is `moneta serve`. It does not register a line.
+`MONETA_SESSION_SECRET` and `MONETA_IDENTIFIER_KEY` are at least 32 bytes and are not stored in the image. The command is `moneta serve`. It does not register a line.
+
+### Behind a proxy
+
+Binding outside the loopback requires `MONETA_TRUSTED_PROXIES` and secure cookies (`MONETA_COOKIE_SECURE`, on by default). The list is separated by commas and takes addresses and networks. The engine reads `X-Forwarded-For` only from a connection that comes from a listed address, and takes the first address from the right that is not listed. That address is what the sign-in limits count.
+
+- List every proxy between the client and the engine, each by its exact address. A whole Docker network would trust every container on it to name any client.
+- A proxy on the same host is listed too, as `127.0.0.1`.
+- With no list, the address of the connection is used, so every client behind a proxy shares one.
+- `MONETA_TRUSTED_PROXY` was removed. The engine does not start while it is set.
 
 ## Backup and restore
 

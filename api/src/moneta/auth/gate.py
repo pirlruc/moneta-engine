@@ -9,21 +9,6 @@ from moneta.errors import problem
 _MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
-def client_ip(request: Request, *, trusted_proxy: bool) -> str:
-    """Return the client address. A forwarded header counts only behind a trusted proxy.
-
-    Returns:
-        The address used for the login rate limit.
-    """
-    if trusted_proxy:
-        forwarded = request.headers.get("x-forwarded-for", "")
-        if forwarded:
-            return forwarded.split(",", 1)[0].strip()
-    if request.client is None:
-        return "unknown"
-    return request.client.host
-
-
 def csrf_problem(request: Request, secret: str, stored: bytes) -> JSONResponse | None:
     """Return a refusal when a mutating request lacks a matching CSRF token."""
     if request.method not in _MUTATING:

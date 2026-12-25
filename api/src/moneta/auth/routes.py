@@ -8,7 +8,8 @@ from fastapi import FastAPI, Request
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.auth.gate import client_ip, csrf_problem
+from moneta.auth.client_address import client_address, limit_key
+from moneta.auth.gate import csrf_problem
 from moneta.auth.payloads import LocaleBody, LoginBody, PasswordBody, UserView
 from moneta.auth.service import (
     LoginDeps,
@@ -19,7 +20,7 @@ from moneta.auth.service import (
     set_locale,
 )
 from moneta.auth.throttle import LoginThrottle
-from moneta.auth.tokens import SESSION_COOKIE, clear_auth_cookies, set_auth_cookies
+from moneta.auth.tokens import clear_auth_cookies, cookie_names, set_auth_cookies
 from moneta.errors import finish, problem
 from moneta.settings import Settings
 
@@ -53,7 +54,7 @@ def signed_session(
     now: Clock,
 ) -> tuple[UserView, str] | JSONResponse:
     """Return the signed-in user and raw token, or a problem response."""
-    token = request.cookies.get(SESSION_COOKIE, "")
+    token = request.cookies.get(cookie_names(settings)[0], "")
     if not token:
         return problem(401, "unauthenticated", "Sign in.")
     with open_db() as db:
@@ -113,7 +114,7 @@ def _add_login(
                 LoginDeps(settings, throttle, now),
                 username=body.username,
                 password=body.password,
-                ip=client_ip(request, trusted_proxy=settings.trusted_proxy),
+                ip=limit_key(client_address(request, settings)),
             )
         if isinstance(outcome, str):
             return _reject(outcome)
@@ -140,7 +141,7 @@ def _add_logout(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         with open_db() as db:
             drop_session(db, settings, token)
         response = Response(status_code=204)
-        clear_auth_cookies(response, secure=settings.cookie_secure)
+        clear_auth_cookies(response, settings)
         return finish(response)
 
 
@@ -198,7 +199,7 @@ def _add_password(app: FastAPI, settings: Settings, open_db: Opener, now: Clock)
         if code is not None:
             return _reject(code)
         response = Response(status_code=204)
-        clear_auth_cookies(response, secure=settings.cookie_secure)
+        clear_auth_cookies(response, settings)
         return finish(response)
 
 

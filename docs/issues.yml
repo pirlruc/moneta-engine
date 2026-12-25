@@ -412,7 +412,7 @@ milestones:
           - PY-CONC-003
         tasks:
           - id: ME-008-T1
-            status: open
+            status: done
             title: Resolve the client address from trusted proxies
             instructions:
               files:

@@ -17,7 +17,7 @@ Snapshot for the next agent. The backlog is [`docs/issues.yml`](issues.yml), and
 | --- | --- |
 | ME-001 to ME-006 | Released in 0.1.0. ME-006 (size deviation) ended with ME-007 |
 | ME-007, ME-OPS-001, PYDEVOPS-001 | Pins, workflows, and the Wolfi image: on `main` after the foundation pull request |
-| ME-008 | Open. HTTP edge, sign-in, and uploads. Done: the parser sandbox and uploads (T4), the HTTP edge (T3), and the CSV export (T5). Open: T1, T2 |
+| ME-008 | Open. HTTP edge, sign-in, and uploads. Done: the parser sandbox and uploads (T4), the HTTP edge (T3), the CSV export (T5), and the client address (T1). Open: T2 |
 | ME-009 | Open. The 0.1.0 image runs only `serve`: it cannot migrate, create a user, or start the worker |
 | ME-010 | Open. An import uses only rules. History, model, links, and templates are not called |
 | ME-011 | Open. Success responses have no schema, and lists are ordered by a random id |
@@ -52,6 +52,7 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 - The allocation-sum trigger is deferred, so it fires at commit. A host pytest uses `localhost:54329`; the CI container uses `host.docker.internal:54329`.
 - Ruff `D107` is ignored. Google style and pydoclint document `__init__` on the class.
 - `moneta/middleware.py` is the HTTP edge. Do not register `exception_handler(Exception)`: it runs outside these classes, loses the headers, and raises again, so the message reaches the log. A new log field goes on the allow-list in `moneta/logging.py`. A route that needs a body over 1 MiB gets an entry in the middleware.
+- `auth/client_address.py` is the only reader of `X-Forwarded-For`, and uvicorn runs with `proxy_headers=False`. A second reader would give a client a second address. The test client's peer is `testclient`, which resolves to `unknown`.
 - The order of row locks is written in `moneta/locks.py`. A new lock takes its place in that list. `routes/upload.py` holds no transaction during a parse.
 - The parse pool is one `forkserver` process per file. That process sets `RLIMIT_AS` to 512 MiB and `RLIMIT_CPU` to 30 seconds, and a timeout terminates it. The child answers on a pipe that the parent drains while the child writes, and its stdout and stderr go to the null device. A child runs the main script of its parent again: keep the application import in `docker/moneta` inside the `__main__` guard, or the child is over `RLIMIT_AS`. ME-009 must keep that for the worker command. `ParseError` carries a code, a row, and a column name, never cell text.
 - Workbook, CSV, and PDF fixtures are built in the test process. A statement file is not committed. The data-file check requires `SYNTHETIC-FIXTURE` on any synthetic fixture that is committed. An account hint is part of the parse result and must not be written to a log.
@@ -81,8 +82,8 @@ ME-008, then ME-009, ME-010, and ME-011. Release 0.2.0 after them, because the w
 
 ## Auth notes
 
-- Cookies are `__Host-moneta_session` (HttpOnly) and `__Host-moneta_csrf` (readable). Mutating routes other than login require `X-CSRF-Token`.
-- Startup refuses a secret under 32 bytes, an empty household unless `MONETA_BOOTSTRAP=true`, or a non-loopback bind unless `MONETA_TRUSTED_PROXY=true`.
+- Cookies are `__Host-moneta_session` (HttpOnly) and `__Host-moneta_csrf` (readable), or `moneta_session` and `moneta_csrf` with `MONETA_COOKIE_SECURE=false`. Mutating routes other than login require `X-CSRF-Token`.
+- Startup refuses a secret under 32 bytes, an empty household unless `MONETA_BOOTSTRAP=true`, or a non-loopback bind without `MONETA_TRUSTED_PROXIES` and secure cookies.
 - Five bad passwords lock the account for one minute, doubling up to 60. Five login attempts per minute per IP. A restart clears both counters.
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
