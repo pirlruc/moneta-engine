@@ -2046,7 +2046,7 @@
     "/api/v1/imports/{batch_id}:reclassify": {
       "post": {
         "summary": "Reclassify",
-        "description": "Recompute pending proposals the person has not edited.\n\nReturns:\n    How many rows changed, or a missing batch.",
+        "description": "Ask the worker to recompute the pending proposals the person has not edited.\n\nReturns:\n    How many rows will be recomputed and the job that does it, or a missing batch.",
         "operationId": "reclassify_api_v1_imports__batch_id__reclassify_post",
         "parameters": [
           {

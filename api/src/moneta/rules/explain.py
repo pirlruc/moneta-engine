@@ -5,16 +5,13 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session as DbSession
 
-from moneta.jobs.memory import current
 from moneta.ledger.outcome import Outcome
-from moneta.models import Account, Allocation, Rule, Txn, TxnLink
+from moneta.models import Account, Allocation, ImportRow, Rule, Txn, TxnLink
 from moneta.pipeline.subjects import owner_of
 from moneta.rules.check import action_json
 from moneta.rules.explain_history import history_of, inactive_higher
-from moneta.rules.facts import pipeline_line, txn_line
+from moneta.rules.facts import txn_line
 from moneta.rules.sources import compile_active
-from moneta_classify.model import score_model
-from moneta_classify.pipeline_rows import as_sample
 from moneta_classify.rule_eval import RuleResult, evaluate
 
 
@@ -27,24 +24,62 @@ def explain_txn(db: DbSession, txn_id: UUID) -> Outcome:
     txn = db.get(Txn, txn_id)
     if txn is None:
         return Outcome(404, "not_found", {})
-    account = db.get(Account, txn.account_id)
-    kind = "checking" if account is None else account.kind
-    scope = "" if account is None else owner_of(db, account).scope_code
-    result = evaluate(compile_active(db), txn_line(txn, kind), explain=True)
+    account = db.get_one(Account, txn.account_id)
+    result = evaluate(compile_active(db), txn_line(txn, account.kind), explain=True)
     links = _links(db, txn_id)
     parts = list(db.scalars(select(Allocation).where(Allocation.txn_id == txn_id)))
     stale, produced = _stale(db, parts, result)
     body: dict[str, object] = {
-        "step": _step(links, result),
-        "linker": None if not links else links[0].link_type,
         "rule": _rule(result),
-        "inactive_higher": inactive_higher(db, txn, kind),
-        "history": history_of(db, txn),
-        "model": _model(txn, kind, scope),
+        "inactive_higher": inactive_higher(db, txn, account.kind),
         "stale_rule_version": stale,
         "current": produced,
     }
-    return Outcome(200, None, body)
+    return Outcome(200, None, body | _why(db, txn, account, links, result))
+
+
+def _why(
+    db: DbSession,
+    txn: Txn,
+    account: Account,
+    links: list[TxnLink],
+    result: RuleResult,
+) -> dict[str, object]:
+    """Say which step decided: what was stored with the line, or else rules and history.
+
+    No model is run here. Only the worker has one.
+
+    Returns:
+        The step, the linker, the history, and the model.
+    """
+    row = db.scalars(select(ImportRow).where(ImportRow.txn_id == txn.id)).first()
+    if row is not None and row.explanation:
+        return _stored(row, row.explanation, links)
+    history = history_of(db, txn, owner_of(db, account))
+    linker = None if not links else links[0].link_type
+    return {
+        "step": _step(links, result, history),
+        "linker": linker,
+        "history": history,
+        "model": None,
+    }
+
+
+def _stored(row: ImportRow, why: dict[str, object], links: list[TxnLink]) -> dict[str, object]:
+    """Read what was stored when the line was proposed. A person's edit leads.
+
+    Returns:
+        The step, the linker, the history, and the model.
+    """
+    model = why.get("model")
+    if isinstance(model, dict):
+        model = {"version": why.get("model_version"), **model}
+    return {
+        "step": "manual" if row.edited else why.get("step"),
+        "linker": links[0].link_type if links else why.get("linker"),
+        "history": why.get("history"),
+        "model": model,
+    }
 
 
 def _links(db: DbSession, txn_id: UUID) -> list[TxnLink]:
@@ -57,17 +92,21 @@ def _links(db: DbSession, txn_id: UUID) -> list[TxnLink]:
     return list(db.scalars(stmt))
 
 
-def _step(links: list[TxnLink], result: RuleResult) -> str:
-    """Which step the explanation leads with.
+def _step(
+    links: list[TxnLink],
+    result: RuleResult,
+    history: dict[str, object] | None,
+) -> str:
+    """Which step the explanation leads with, for a line with nothing stored.
 
     Returns:
-        `linker` when a link exists, otherwise the rule step or none.
+        `linker`, `rule`, `history`, or `none`.
     """
     if links:
         return "linker"
     if result.decided_by is not None:
         return "rule"
-    return "none"
+    return "none" if history is None else "history"
 
 
 def _rule(result: RuleResult) -> dict[str, object] | None:
@@ -114,22 +153,3 @@ def _stale(
             stale = True
     produced = None if result.action is None else action_json(result.action)
     return stale, produced
-
-
-def _model(txn: Txn, kind: str, scope: str) -> dict[str, object] | None:
-    """The loaded model's top classes. An absent model scores nothing.
-
-    Returns:
-        Scope and category ranks, or None.
-    """
-    model = current()
-    if model is None:
-        return None
-    scored = score_model(model, (as_sample(pipeline_line(txn, kind, scope)),))
-    if not scored:
-        return None
-    head = scored[0]
-    return {
-        "scopes": [[name, str(prob)] for name, prob in head.scope.ranked[:3]],
-        "labels": [[name, str(prob)] for name, prob in head.label.ranked[:3]],
-    }

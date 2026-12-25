@@ -22,13 +22,13 @@ def test_a_registered_line_has_a_trace(account: tuple[TestClient, str]) -> None:
 
 
 def test_a_live_rule_is_named(account: tuple[TestClient, str]) -> None:
-    """Explain names the rule that would decide the line now."""
+    """Explain names the rule that would decide the line now. The step stays what it was."""
     with _household(account) as (client, _name, account_id):
         txn_id = register(client, account_id)
         rule_id, _text = _saved(client)
         status, text = call(client, "GET", f"/api/v1/transactions/{txn_id}/explain")
         assert status == 200, text
-        assert '"step": "rule"' in text or '"step":"rule"' in text
+        assert '"step": "rule"' not in text and '"step":"rule"' not in text
         assert rule_id in text
         assert '"stale_rule_version": false' in text or '"stale_rule_version":false' in text
 

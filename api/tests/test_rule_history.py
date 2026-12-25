@@ -1,4 +1,4 @@
-"""History, a linker, and a loaded model on one explanation."""
+"""History, a linker, and an older rule version on one explanation."""
 
 from datetime import date
 from uuid import UUID
@@ -7,13 +7,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from import_support import _household
-from ledger_support import call, register
-from moneta.jobs.memory import remember, reset_memory
+from ledger_support import call
 from moneta.models import Allocation
 from moneta.rules.scan_rows import linked_ids
-from moneta_classify.features import Sample
-from moneta_classify.model import train_model
-from moneta_classify.model_samples import sample_line
 from rule_lifecycle_support import _archive, _saved
 from staging_flow import _cash, _drop
 from test_rule_windows import _action_of, _buy, _match_of
@@ -38,18 +34,6 @@ def test_history_a_link_and_a_stale_rule_are_explained(
         assert '"stale_rule_version":true' in flat
         assert '"history":{"count":' in flat
         assert rule_id in text
-
-
-def test_a_loaded_model_is_named(account: tuple[TestClient, str]) -> None:
-    """Explain includes the in-memory model when one has been fitted."""
-    reset_memory()
-    remember("v1", train_model(_samples()))
-    with _household(account) as (client, _name, account_id):
-        txn_id = register(client, account_id)
-        status, text = call(client, "GET", f"/api/v1/transactions/{txn_id}/explain")
-        reset_memory()
-        assert status == 200, text
-        assert '"scopes"' in text
 
 
 def _explained(client: TestClient) -> tuple[str, str, str]:
@@ -88,17 +72,3 @@ def _cite(txn_id: str, rule_id: str) -> None:
         part = db.scalars(select(Allocation).where(Allocation.txn_id == UUID(txn_id))).one()
         part.rule_id = UUID(rule_id)
         part.rule_version = 0
-
-
-def _samples() -> tuple[Sample, ...]:
-    """Four lines with two scopes and two categories.
-
-    Returns:
-        The training rows.
-    """
-    return (
-        sample_line("loja teste", "joint", "casa", _WHEN),
-        sample_line("loja casa", "joint", "varias", _WHEN),
-        sample_line("loja comida", "personal", "casa", _WHEN),
-        sample_line("loja nova", "personal", "varias", _WHEN),
-    )

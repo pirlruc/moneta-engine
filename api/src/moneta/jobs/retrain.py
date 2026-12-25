@@ -9,12 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.memory import loaded, refuse, refused, remember
+from moneta.jobs.refresh import open_batches, queue_batches
 from moneta.models import Allocation, Category, ModelRun, Scope, Subcategory, Txn
 from moneta_classify.evaluate import evaluate_samples, metrics_document
 from moneta_classify.features import Sample, SampleLabel, SampleText
 from moneta_classify.model import train_model
 
 _CODE = "1"
+_NEWEST = 50_000
 _Row = tuple[Txn, Allocation, str, str, str | None]
 
 
@@ -32,6 +34,8 @@ class _Stored:
 def retrain(db: DbSession, now: datetime) -> None:
     """Train from the ledger. A ledger that cannot be split stores no active model.
 
+    When another version becomes active, every open batch is queued again.
+
     The session is committed after the read, so no transaction is open while the model is fitted.
     A version that this process already holds, or already failed to fit, is not fitted again.
     """
@@ -40,7 +44,7 @@ def retrain(db: DbSession, now: datetime) -> None:
         return
     samples = [_sample(txn, part, scope, category, sub) for txn, part, scope, category, sub in rows]
     version = _version(rows)
-    if _settled(db, version):
+    if _settled(db, now, version):
         return
     db.commit()
     try:
@@ -52,6 +56,7 @@ def retrain(db: DbSession, now: datetime) -> None:
         _save(db, now, skipped)
         return
     remember(version, fitted)
+    _announce(db, now, version)
     document = metrics_document(metrics)
     ready = _Stored(
         version,
@@ -64,17 +69,19 @@ def retrain(db: DbSession, now: datetime) -> None:
 
 
 def _rows(db: DbSession) -> list[_Row]:
-    """Confirmed allocations. Staged rows are not in this table.
+    """Confirmed allocations of the newest 50,000 lines. Staged rows are not in this table.
 
     Returns:
         The training rows.
     """
+    newest = select(Txn.id).order_by(Txn.value_date.desc(), Txn.id.desc()).limit(_NEWEST)
     stmt = (
         select(Txn, Allocation, Scope.code, Category.code, Subcategory.code)
         .join(Allocation, Allocation.txn_id == Txn.id)
         .join(Scope, Scope.id == Allocation.scope_id)
         .join(Category, Category.id == Allocation.category_id)
         .outerjoin(Subcategory, Subcategory.id == Allocation.subcategory_id)
+        .where(Txn.id.in_(newest))
     )
     found: list[_Row] = []
     for txn, part, scope, category, sub in db.execute(stmt):
@@ -125,7 +132,7 @@ def _version(rows: list[_Row]) -> str:
     return hashlib.sha256(body.encode()).hexdigest()
 
 
-def _settled(db: DbSession, version: str) -> bool:
+def _settled(db: DbSession, now: datetime, version: str) -> bool:
     """Make a held version active again, or leave a failed one alone.
 
     Returns:
@@ -137,8 +144,19 @@ def _settled(db: DbSession, version: str) -> bool:
     if found is None:
         return False
     if loaded(version):
+        _announce(db, now, version)
         _activate(db, found)
     return True
+
+
+def _announce(db: DbSession, now: datetime, version: str) -> None:
+    """Queue the open batches when this version is about to replace another as active.
+
+    It runs before the run is written: jobs come before model runs in the lock order.
+    """
+    stmt = select(ModelRun.version).where(ModelRun.active.is_(True))
+    if db.scalars(stmt).first() != version:
+        queue_batches(db, open_batches(db), now)
 
 
 def _save(db: DbSession, now: datetime, stored: _Stored) -> None:

@@ -18,6 +18,7 @@ from moneta.rules.document import ruleset_version
 from moneta.rules.facts import sign_of
 from moneta.rules.sources import compile_active
 from moneta_classify.link_model import ParentPart
+from moneta_classify.model import MemoryModel
 from moneta_classify.pipeline_types import PipelineInput, PipelineLine
 from moneta_classify.rule_eval import CompiledRuleset
 from moneta_contracts.rule_actions import SplitAction
@@ -36,6 +37,7 @@ class Built:
     ruleset_version: int
     capped: frozenset[tuple[str, str]]
     personal_scopes: Mapping[str, UUID]
+    model_version: str | None
 
 
 def build_input(
@@ -44,6 +46,7 @@ def build_input(
     held: Mapping[str, Sequence[ParentPart]] = _NO_PARTS,
     *,
     seconds: int,
+    model: tuple[str, MemoryModel] | None = None,
 ) -> Built:
     """Read once everything the pipeline needs for these lines.
 
@@ -52,21 +55,22 @@ def build_input(
         subjects: The lines to label.
         held: Parts already decided for some of them. A fee or refund follows those.
         seconds: The longest one of the reads may take.
+        model: The version and the fitted model. Only the worker has one.
 
     Returns:
-        The input. No model is included.
+        The input.
     """
     db.execute(select(func.set_config("statement_timeout", f"{seconds}s", True)))
     # The version comes first, so that older rules are never stamped with a newer one.
     version = ruleset_version(db)
     rules = compile_active(db)
-    threshold = _threshold(db)
     templates = _templates(db, rules)
     voted = history(db, subjects)
     links, prior = link_context(db, subjects, held)
     lines = tuple(_pipe(item, prior) for item in subjects)
-    data = PipelineInput(lines, rules, voted.past, None, templates, links, threshold)
-    return Built(data, version, voted.capped, _personal(db))
+    named, fitted = model or (None, None)
+    data = PipelineInput(lines, rules, voted.past, fitted, templates, links, _threshold(db))
+    return Built(data, version, voted.capped, _personal(db), named)
 
 
 def _pipe(subject: Subject, prior: frozenset[str]) -> PipelineLine:

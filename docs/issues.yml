@@ -586,7 +586,7 @@ milestones:
             guardrail_refs:
               - PY-TEST-002
           - id: ME-010-T2
-            status: open
+            status: done
             title: Score in the worker and store the explanation
             instructions:
               files:

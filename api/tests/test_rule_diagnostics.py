@@ -128,7 +128,7 @@ def test_an_alias_recomputes_the_key(account: tuple[TestClient, str]) -> None:
         )
         assert sent.status_code == 201, sent.text
         with database() as db:
-            recompute(db)
+            recompute(db, _WHEN)
         again = client.get(f"/api/v1/transactions/{txn_id}", headers=csrf(client))
         body = _object(again.text)
         assert body["merchant_key"] == "CANON TESTE"

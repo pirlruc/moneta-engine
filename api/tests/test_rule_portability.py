@@ -364,7 +364,7 @@ def _passes(client: TestClient, category_id: str, sub: str) -> None:
     assert again.status_code == 409
     with database() as db:
         run_suggest(db, _WHEN)
-        recompute(db)
+        recompute(db, _WHEN)
         retrain_job(db, _job("recompute_merchant_keys"), _WHEN)
 
 

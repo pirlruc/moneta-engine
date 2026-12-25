@@ -23,6 +23,7 @@ from moneta.models import (
     Tag,
 )
 from moneta_ingest.normalize import description_norm
+from refresh_support import refreshed
 from staging_flow import _pending, _stage
 from staging_support import allocations_of
 
@@ -112,6 +113,7 @@ def test_confirming_a_match_claims_the_staged_rows(
         batch = _stage(client, account_id, _CSV.encode())
         status, text = call(client, "POST", f"/api/v1/imports/{batch}:reclassify")
         assert status == 200, text
+        refreshed()
         row = _pending(client, batch)
         stored = row.get("proposal")
         assert isinstance(stored, dict)

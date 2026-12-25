@@ -4,19 +4,20 @@ from collections.abc import Collection, Mapping, Sequence
 from datetime import date, timedelta
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, func, select
+from sqlalchemy import BigInteger, ColumnElement, Date, Select, Text, func, select, true
 from sqlalchemy.orm import Session as DbSession
+from sqlalchemy.sql.selectable import TableValuedAlias
 
 from moneta.models import Account, Statement, Txn, TxnLink
 from moneta.pipeline.labels import Label, parts_of_lines
 from moneta.pipeline.subjects import Subject
 from moneta.rules.facts import link_line
+from moneta.tables import Column, table_of
 from moneta_classify.link_model import FxTrace, LinkLine, ParentPart, StatementView
 from moneta_classify.pipeline_types import LinkContext
 from moneta_contracts.enums import TxnType
 
 _REFUND_DAYS = timedelta(days=120)
-_REFUNDABLE = 20
 _DAY = timedelta(days=1)
 _HOSTS = 200
 _DUE_DAYS = timedelta(days=5)
@@ -81,29 +82,48 @@ def _of_type(subjects: Sequence[Subject], kind: TxnType) -> list[Subject]:
 
 
 def _refundable(db: DbSession, subjects: Sequence[Subject]) -> Sequence[Txn]:
-    """Read the recent purchases of the merchants that sent money back.
+    """Read, for each refund, the newest purchase of its merchant that can take it.
+
+    The purchase is at most 120 days older and not smaller than the refund. A file of
+    several years therefore keeps the purchase of an early refund.
 
     Returns:
-        At most 20 purchases for each merchant, 120 days back.
+        At most one purchase for each refund.
     """
     refunds = _of_type(subjects, TxnType.REFUND)
     if not refunds:
         return ()
-    keys = {item.link.key.merchant_key for item in refunds}
-    days = [item.link.value_date for item in refunds]
-    order = (Txn.value_date.desc(), Txn.id.desc())
-    position = func.row_number().over(partition_by=Txn.merchant_key, order_by=order)
-    ranked = (
-        select(Txn.id, position.label("position"))
+    wanted = _refunds(refunds)
+    newest = (
+        select(Txn.id)
         .where(
             Txn.txn_type == _PURCHASE,
-            Txn.merchant_key.in_(keys),
-            Txn.value_date.between(min(days) - _REFUND_DAYS, max(days)),
+            Txn.merchant_key == wanted.c.merchant,
+            Txn.value_date.between(wanted.c.first, wanted.c.day),
+            func.abs(Txn.amount_minor) >= wanted.c.amount,
         )
-        .subquery()
+        .order_by(Txn.value_date.desc(), Txn.id.desc())
+        .limit(1)
+        .lateral("newest")
     )
-    kept = select(ranked.c.id).where(ranked.c.position <= _REFUNDABLE)
-    return db.scalars(_ordered(select(Txn).where(Txn.id.in_(kept)))).all()
+    found = select(newest.c.id).select_from(wanted).join(newest, true())
+    return db.scalars(_ordered(select(Txn).where(Txn.id.in_(found)))).all()
+
+
+def _refunds(refunds: Sequence[Subject]) -> TableValuedAlias:
+    """Pass the refunds to the database as one table.
+
+    Returns:
+        The table: merchant, amount, and the first and last day of a purchase.
+    """
+    links = [item.link for item in refunds]
+    columns: tuple[Column, ...] = (
+        ("merchant", Text, [link.key.merchant_key for link in links]),
+        ("amount", BigInteger, [abs(link.amount_minor) for link in links]),
+        ("first", Date, [link.value_date - _REFUND_DAYS for link in links]),
+        ("day", Date, [link.value_date for link in links]),
+    )
+    return table_of(columns, "refunds")
 
 
 def _hosts(db: DbSession, subjects: Sequence[Subject]) -> Sequence[Txn]:

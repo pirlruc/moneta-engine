@@ -150,7 +150,7 @@ def _drafted(built: Built, proposal: PipelineProposal, asked: Asked) -> Drafted:
     link = _reference(proposal, asked.targets)
     if link is not None:
         document["link"] = link
-    return Drafted(document, digest, explanation_of(proposal, source))
+    return Drafted(document, digest, explanation_of(proposal, source, built.model_version))
 
 
 def _reference(

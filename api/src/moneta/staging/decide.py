@@ -1,36 +1,20 @@
 """Decide whether a staged line is new, an exact duplicate, or only similar."""
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import (
-    ARRAY,
-    BigInteger,
-    BindParameter,
-    Boolean,
-    ColumnClause,
-    Date,
-    Integer,
-    Select,
-    Text,
-    and_,
-    bindparam,
-    column,
-    func,
-    select,
-)
+from sqlalchemy import BigInteger, Boolean, Date, Integer, Select, Text, and_, func, select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.sql.selectable import TableValuedAlias
 
 from moneta.models import ImportBatch, ImportRow, Txn
+from moneta.tables import Column, table_of
 from moneta_contracts.statements import ParsedLine
 from moneta_ingest.fingerprint import NormalizedLine
 
 _WINDOW = timedelta(days=3)
 _SIMILAR = 0.6
-_Figure = tuple[str, type[BigInteger] | type[Date] | type[Boolean], Sequence[object]]
 
 
 @dataclass(frozen=True)
@@ -180,29 +164,12 @@ def _wanted(lines: list[tuple[int, ParsedLine, NormalizedLine]]) -> TableValuedA
         line carries a balance.
     """
     parsed = [line for _, line, _ in lines]
-    columns = (
+    columns: tuple[Column, ...] = (
         ("position", Integer, [index for index, _, _ in lines]),
         ("description", Text, [norm.description_norm for _, _, norm in lines]),
-        *_figures(parsed),
+        ("amount", BigInteger, [line.amount_minor for line in parsed]),
+        ("first", Date, [line.value_date - _WINDOW for line in parsed]),
+        ("last", Date, [line.value_date + _WINDOW for line in parsed]),
+        ("balanced", Boolean, [line.balance_after_minor is not None for line in parsed]),
     )
-    arrays: list[BindParameter[object]] = [
-        bindparam(name, values, ARRAY(kind)) for name, kind, values in columns
-    ]
-    named: list[ColumnClause[object]] = [column(name, kind) for name, kind, _ in columns]
-    return func.unnest(*arrays).table_valued(*named).render_derived(name="wanted")
-
-
-def _figures(
-    lines: list[ParsedLine],
-) -> tuple[_Figure, ...]:
-    """Copy the amounts, days, and balances of the lines into columns.
-
-    Returns:
-        The name, type, and values of each column.
-    """
-    return (
-        ("amount", BigInteger, [line.amount_minor for line in lines]),
-        ("first", Date, [line.value_date - _WINDOW for line in lines]),
-        ("last", Date, [line.value_date + _WINDOW for line in lines]),
-        ("balanced", Boolean, [line.balance_after_minor is not None for line in lines]),
-    )
+    return table_of(columns, "wanted")
