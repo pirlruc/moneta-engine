@@ -5359,6 +5359,21 @@
             "maxLength": 64,
             "minLength": 64,
             "title": "Proposal Hash"
+          },
+          "members": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ConfirmItem"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Members"
           }
         },
         "additionalProperties": false,
@@ -5368,7 +5383,7 @@
           "proposal_hash"
         ],
         "title": "ConfirmBody",
-        "description": "The allocations the person saw, and the hash of that proposal."
+        "description": "The allocations the person saw, and the hash of that proposal.\n\nA row in a confirmation group also names every other pending member of the group."
       },
       "ConfirmItem": {
         "properties": {

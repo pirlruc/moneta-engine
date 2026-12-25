@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A long apply commits every 500 lines.
 - The model version includes the labels and amounts, so a line that is edited in place trains another model.
 - `moneta_classify`: `LinkContext.settlement_merchant` is now `settlement_merchants`, and it takes registered `candidates`. `propose_settlements` takes a set of merchant keys. A proposal names the other end of its link.
+- **Breaking:** confirming one row of a confirmation group also names every other pending member in `members`, as `row_id` and `proposal_hash`, or is refused with `group_incomplete`. A skip names every member in `row_ids`. A `proposal_changed` problem says which `row_id` changed.
+- A registered line keeps the rule or model version that proposed it, and the foreign amount, currency, and rate. A batch records when it was finished.
 
 ### Fixed
 
@@ -46,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A line no longer counts in its own history.
 - A database password with `%` no longer breaks the migrations.
 - An older model run can become the active one again.
+- A revert without `force` no longer refuses a line that nobody edited.
+- Two requests can no longer both act on one inbox row, and a background refresh no longer writes over an edit, a confirm, or a revert.
 
 ### Security
 
