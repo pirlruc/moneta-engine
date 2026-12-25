@@ -59,6 +59,7 @@ class AllocationTag(Base):
     """A tag on one part of a line."""
 
     __tablename__ = "allocation_tag"
+    __table_args__ = (Index("ix_allocation_tag_tag_id", "tag_id"),)
 
     allocation_id: Mapped[UUID] = mapped_column(
         ForeignKey("allocation.id", ondelete="CASCADE"), primary_key=True
