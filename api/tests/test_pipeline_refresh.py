@@ -14,6 +14,7 @@ from pipeline_support import (
     rows_of,
     staged,
 )
+from refresh_support import refreshed
 
 
 def test_a_refresh_keeps_what_the_import_proposed(account: tuple[TestClient, str]) -> None:
@@ -26,6 +27,7 @@ def test_a_refresh_keeps_what_the_import_proposed(account: tuple[TestClient, str
         before = staged(client, account_id, lines)
         status, text = call(client, "POST", f"/api/v1/imports/{before[0]['batch_id']}:reclassify")
         assert status == 200, text
+        refreshed()
         after = rows_of(client, str(before[0]["batch_id"]))
         assert [_kept(row) for row in after] == [_kept(row) for row in before]
 
@@ -39,6 +41,7 @@ def test_a_refresh_keeps_the_duplicate_warning(account: tuple[TestClient, str]) 
         warned = proposal(row)["possible_duplicate_of"]
         assert warned
         call(client, "POST", f"/api/v1/imports/{row['batch_id']}:reclassify")
+        refreshed()
         (again,) = rows_of(client, str(row["batch_id"]))
         assert proposal(again)["possible_duplicate_of"] == warned
 

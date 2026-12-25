@@ -1,38 +1,35 @@
 """History and inactive rules for one explanation. Nothing is written."""
 
-from datetime import timedelta
-from uuid import UUID
-
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session as DbSession
 
-from moneta.models import Allocation, Category, Rule, Scope, Txn
+from moneta.models import Rule, Txn
+from moneta.pipeline.past import history
+from moneta.pipeline.subjects import Owner, Subject
 from moneta.rules.check import parsed_action
-from moneta.rules.facts import sign_of, txn_line
+from moneta.rules.facts import link_line, sign_of, txn_line
+from moneta_classify.evaluate import months_before
 from moneta_classify.history import match_history
-from moneta_classify.history_types import HistoryQuery, PastLine, PastPart
+from moneta_classify.history_types import HistoryQuery
+from moneta_classify.link_model import FxTrace
 from moneta_classify.rule_eval import SourceRule, compile_ruleset, evaluate
 from moneta_classify.rule_line import RuleLine
 from moneta_contracts.errors import ContractInvalid
 
-_WINDOW = 366
+_MONTHS = 24
 
 
-def history_of(db: DbSession, txn: Txn) -> dict[str, object] | None:
-    """How many confirmed lines of this merchant voted.
+def history_of(db: DbSession, txn: Txn, owner: Owner) -> dict[str, object] | None:
+    """How many confirmed lines of this merchant would vote, read as the pipeline reads them.
 
     Returns:
         The count and share, or None when history is too thin.
     """
-    since = txn.value_date - timedelta(days=_WINDOW)
+    subject = Subject(link_line(txn, FxTrace(txn.original_currency)), owner)
     sign = sign_of(txn.amount_minor)
-    stmt = (
-        select(Txn)
-        .where(Txn.merchant_key == txn.merchant_key, Txn.id != txn.id, Txn.value_date >= since)
-        .limit(50)
-    )
-    past = tuple(_past(db, row) for row in db.scalars(stmt))
-    hit = match_history(HistoryQuery(txn.merchant_key, sign, txn.amount_minor, since), past)
+    since = months_before(txn.value_date, _MONTHS)
+    query = HistoryQuery(txn.merchant_key, sign, txn.amount_minor, since, str(txn.id))
+    hit = match_history(query, history(db, [subject]).past)
     if hit is None:
         return None
     return {"count": hit.count, "share": str(hit.share)}
@@ -51,33 +48,6 @@ def inactive_higher(db: DbSession, txn: Txn, kind: str) -> list[dict[str, object
         if _matches(rule, line):
             found.append(_item(rule))
     return found
-
-
-def _past(db: DbSession, txn: Txn) -> PastLine:
-    """One confirmed line the history matcher can read.
-
-    Returns:
-        The merchant, sign, date, and parts.
-    """
-    scopes = {row.id: row.code for row in db.scalars(select(Scope))}
-    labels = {row.id: row.code for row in db.scalars(select(Category))}
-    stmt = select(Allocation).where(Allocation.txn_id == txn.id)
-    parts = tuple(_part(row, scopes, labels) for row in db.scalars(stmt))
-    return PastLine(txn.merchant_key, sign_of(txn.amount_minor), txn.value_date, parts)
-
-
-def _part(row: Allocation, scopes: dict[UUID, str], labels: dict[UUID, str]) -> PastPart:
-    """One confirmed part.
-
-    Returns:
-        The codes and the amount.
-    """
-    return PastPart(
-        scopes.get(row.scope_id, ""),
-        labels.get(row.category_id, ""),
-        None,
-        row.amount_minor,
-    )
 
 
 def _matches(rule: Rule, line: RuleLine) -> bool:

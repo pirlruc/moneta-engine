@@ -10,6 +10,7 @@ from auth_support import database_url
 from import_support import _CSV, _EXTRA, _household, _object
 from ledger_support import call, count_of
 from moneta.models import Job
+from refresh_support import refreshed
 from rule_lifecycle_support import _rule
 from staging_flow import _pending, _stage
 from staging_support import allocations_of
@@ -27,6 +28,7 @@ def test_reclassify_updates_an_unedited_row(account: tuple[TestClient, str]) -> 
         status, text = call(client, "POST", f"/api/v1/imports/{batch}:reclassify")
         assert status == 200, text
         assert '"updated":1' in text or '"updated": 1' in text
+        refreshed()
         _assert_proposed_by_a_rule(client, batch)
 
 
@@ -58,6 +60,7 @@ def test_an_edited_row_is_left_alone(account: tuple[TestClient, str]) -> None:
         _create(client)
         status, text = call(client, "POST", f"/api/v1/imports/{batch}:reclassify")
         assert status == 200, text
+        refreshed()
         again = _pending(client, batch)
         assert again.get("proposal_hash") == digest
         assert again.get("edited") is True

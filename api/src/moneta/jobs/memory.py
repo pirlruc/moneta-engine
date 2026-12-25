@@ -23,6 +23,15 @@ def current() -> MemoryModel | None:
     return next(iter(_MODELS.values()))
 
 
+def held() -> tuple[str, MemoryModel] | None:
+    """Return the model this process holds, with its version.
+
+    Returns:
+        Both, or None when nothing has been fitted here.
+    """
+    return next(iter(_MODELS.items()), None)
+
+
 def loaded(version: str) -> bool:
     """Return whether this process already holds that version."""
     return version in _MODELS

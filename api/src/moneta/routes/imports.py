@@ -7,7 +7,7 @@ from starlette.responses import JSONResponse, Response
 
 from moneta.errors import finish, problem
 from moneta.http import Clock, Opener, commit, require_user
-from moneta.jobs.refresh import refresh_batch
+from moneta.jobs.refresh import request_refresh
 from moneta.routes.upload import add_upload_route
 from moneta.settings import Settings
 from moneta.staging.revert import revert_batch
@@ -62,19 +62,20 @@ def _add_reclassify(app: FastAPI, settings: Settings, open_db: Opener, now: Cloc
 
     @app.post("/api/v1/imports/{batch_id}:reclassify")
     def reclassify(batch_id: UUID, request: Request) -> Response:
-        """Recompute pending proposals the person has not edited.
+        """Ask the worker to recompute the pending proposals the person has not edited.
 
         Returns:
-            How many rows changed, or a missing batch.
+            How many rows will be recomputed and the job that does it, or a missing batch.
         """
         signed = require_user(request, open_db, settings, now)
         if isinstance(signed, JSONResponse):
             return signed
         with open_db() as db:
-            updated = refresh_batch(db, batch_id)
-            if updated is None:
+            asked = request_refresh(db, batch_id, now())
+            if asked is None:
                 return problem("not_found")
             refused = commit(db)
         if refused is not None:
             return problem("conflict")
-        return finish(JSONResponse({"updated": updated}))
+        job = None if asked.job_id is None else str(asked.job_id)
+        return finish(JSONResponse({"updated": asked.updated, "job_id": job}))

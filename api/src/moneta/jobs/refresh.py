@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.diagnostics import queue_lint
+from moneta.jobs.memory import held as model_held
 from moneta.jobs.queue import enqueue
 from moneta.locks import lock_batches
 from moneta.migration.carry import carried_many
@@ -23,6 +24,14 @@ from moneta.rules.document import ruleset_version
 
 _KIND = "reclassify_staging"
 _SECONDS = 30
+
+
+@dataclass(frozen=True)
+class Requested:
+    """A refresh that was asked for."""
+
+    updated: int
+    job_id: UUID | None
 
 
 @dataclass(frozen=True)
@@ -40,19 +49,51 @@ def queue_open_batches(db: DbSession, when: datetime) -> None:
 
     A queued job does not register a line.
     """
-    stmt = select(ImportBatch.id).where(ImportBatch.status == "open").order_by(ImportBatch.id)
-    queue_batches(db, db.scalars(stmt).all(), when)
+    queue_batches(db, open_batches(db), when)
     queue_lint(db, when)
 
 
-def queue_batches(db: DbSession, batch_ids: Sequence[UUID], when: datetime) -> None:
-    """Queue one refresh for each batch, for the ruleset as it is now."""
+def queue_batches(db: DbSession, batch_ids: Sequence[UUID], when: datetime) -> list[UUID]:
+    """Queue one refresh for each batch, for the ruleset as it is now.
+
+    Returns:
+        The waiting job of each batch.
+    """
     if not batch_ids:
-        return
+        return []
     version = ruleset_version(db)
-    for batch_id in batch_ids:
-        payload: dict[str, object] = {"batch_id": str(batch_id), "ruleset_version": version}
-        enqueue(db, _KIND, payload, when)
+    payloads: list[dict[str, object]] = [
+        {"batch_id": str(batch_id), "ruleset_version": version} for batch_id in batch_ids
+    ]
+    return [enqueue(db, _KIND, payload, when).id for payload in payloads]
+
+
+def open_batches(db: DbSession) -> Sequence[UUID]:
+    """Name the batches that still have rows to decide.
+
+    Returns:
+        Their ids, in the order every writer locks them.
+    """
+    stmt = select(ImportBatch.id).where(ImportBatch.status == "open").order_by(ImportBatch.id)
+    return db.scalars(stmt).all()
+
+
+def request_refresh(db: DbSession, batch_id: UUID, when: datetime) -> Requested | None:
+    """Ask the worker to recompute a batch. Nothing is recomputed here.
+
+    Returns:
+        How many rows will be recomputed and the job, or None when the batch is missing. A
+        batch with nothing to recompute has no job.
+    """
+    batch = db.get(ImportBatch, batch_id)
+    if batch is None:
+        return None
+    account = db.get_one(Account, batch.account_id)
+    rows = of_rows(owner_of(db, account), _pending(db, batch_id)) if batch.status == "open" else []
+    count = sum(1 for row, _ in rows if not row.edited)
+    if count == 0:
+        return Requested(0, None)
+    return Requested(count, queue_batches(db, [batch_id], when)[0])
 
 
 def refresh_batch(db: DbSession, batch_id: UUID) -> int | None:
@@ -115,7 +156,7 @@ def _score(db: DbSession, built: list[tuple[ImportRow, Subject]]) -> _Scored:
     carried = _carried(db, built)
     held = {str(row.id): parent_parts(_allocations(row.proposal)) for row, _ in built if row.edited}
     held |= {key: parent_parts(parts) for key, parts in carried.items()}
-    ready = build_input(db, subjects, held, seconds=_SECONDS)
+    ready = build_input(db, subjects, held, seconds=_SECONDS, model=model_held())
     targets = {str(row.id): {"parent_row_id": str(row.id)} for row, _ in built}
     drafts, fees = draft(ready, Asked(subjects, targets, carried))
     seen = {row.id: row.proposal_hash for row, _ in built}
