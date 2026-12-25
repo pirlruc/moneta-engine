@@ -238,21 +238,24 @@ def test_the_old_success_status_is_documented_beside_the_real_one() -> None:
         assert operations[name].responses["204"].content == {}
 
 
-def test_every_operation_documents_the_problem_and_its_codes() -> None:
-    """The client sees every code."""
+def test_every_operation_documents_the_problem() -> None:
+    """A refusal has one shape, also for a body that is not valid."""
     document = _read()
     for name, operation in _operations(document):
         media = operation.responses["default"].content["application/problem+json"]
         assert media.schema_ is not None, name
         assert media.schema_.ref == "#/components/schemas/Problem", name
-        if "422" in operation.responses:
-            assert list(operation.responses["422"].content) == ["application/problem+json"], name
-    code = (document.components.schemas["Problem"].properties or {})["code"]
+        invalid = operation.responses.get("422")
+        assert invalid is None or list(invalid.content) == ["application/problem+json"], name
+    assert "HTTPValidationError" not in document.components.schemas
+
+
+def test_the_problem_lists_its_codes_and_can_grow() -> None:
+    """A closed enum would make every new code a breaking change."""
+    code = (_read().components.schemas["Problem"].properties or {})["code"]
     assert code.codes == [item.value for item in ErrorCode]
-    # A closed enum would make every new code a breaking change.
     assert code.kind == "string"
     assert code.enum is None
-    assert "HTTPValidationError" not in document.components.schemas
 
 
 def test_the_check_rejects_shapes_that_say_nothing() -> None:

@@ -123,6 +123,7 @@ def _categories(db: DbSession, parsed: UUID | None, limit: int) -> list[Category
 
 def __add_categories_0(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register one route."""
+    listing = Listing(_categories, _category)
 
     @app.get("/api/v1/categories")
     def list_categories(request: Request, limit: int = 50, cursor: str | None = None) -> Response:
@@ -131,12 +132,7 @@ def __add_categories_0(app: FastAPI, settings: Settings, open_db: Opener, now: C
         Returns:
             One page of categories, or a problem response.
         """
-        return load_page(
-            Bound(request, open_db, settings, now),
-            cursor,
-            limit,
-            Listing(_categories, _category),
-        )
+        return load_page(Bound(request, open_db, settings, now), cursor, limit, listing)
 
 
 def __add_categories_1(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:

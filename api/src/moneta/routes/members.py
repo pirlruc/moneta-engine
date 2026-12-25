@@ -73,6 +73,7 @@ def _members(db: DbSession, parsed: UUID | None, limit: int) -> list[HouseholdMe
 
 def _add_list(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register the member list."""
+    listing = Listing(_members, _view, MemberPage)
 
     @app.get("/api/v1/members", response_model=MemberPage)
     def list_members(request: Request, limit: int = 50, cursor: str | None = None) -> Response:
@@ -81,12 +82,7 @@ def _add_list(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> 
         Returns:
             One page of members, or a problem response.
         """
-        return load_page(
-            Bound(request, open_db, settings, now),
-            cursor,
-            limit,
-            Listing(_members, _view, MemberPage),
-        )
+        return load_page(Bound(request, open_db, settings, now), cursor, limit, listing)
 
 
 def _add_create(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:

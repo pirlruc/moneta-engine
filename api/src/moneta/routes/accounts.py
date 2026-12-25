@@ -62,6 +62,7 @@ def _accounts(db: DbSession, parsed: UUID | None, limit: int) -> list[Account]:
 
 def _add_account_routes_0(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register one route."""
+    listing = Listing(_accounts, _view, AccountPage)
 
     @app.get("/api/v1/accounts", response_model=AccountPage)
     def list_accounts(request: Request, limit: int = 50, cursor: str | None = None) -> Response:
@@ -70,12 +71,7 @@ def _add_account_routes_0(app: FastAPI, settings: Settings, open_db: Opener, now
         Returns:
             One page of accounts, or a problem response.
         """
-        return load_page(
-            Bound(request, open_db, settings, now),
-            cursor,
-            limit,
-            Listing(_accounts, _view, AccountPage),
-        )
+        return load_page(Bound(request, open_db, settings, now), cursor, limit, listing)
 
 
 def _add_account_routes_1(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:

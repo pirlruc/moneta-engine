@@ -73,19 +73,18 @@ def test_every_raised_code_is_in_the_table_with_that_status() -> None:
     assert wrong == set()
 
 
+def _parser_codes() -> set[str]:
+    """Return the codes the parsers may raise, from the list in their source."""
+    source = (_ROOT / "ingest/src/moneta_ingest/errors.py").read_text(encoding="utf-8")
+    assigned = [node for node in ast.parse(source).body if isinstance(node, ast.Assign)]
+    listed = next(node for node in assigned if ast.unparse(node.targets[0]) == "_CODES")
+    words = [node.value for node in ast.walk(listed) if isinstance(node, ast.Constant)]
+    return {word for word in words if isinstance(word, str)}
+
+
 def test_every_parser_code_is_in_the_table() -> None:
     """The route passes the parser's code on as the problem code."""
-    source = (_ROOT / "ingest/src/moneta_ingest/errors.py").read_text(encoding="utf-8")
-    listed = [
-        node
-        for node in ast.parse(source).body
-        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "_CODES"
-    ]
-    codes = {
-        node.value
-        for node in ast.walk(listed[0])
-        if isinstance(node, ast.Constant) and isinstance(node.value, str)
-    }
+    codes = _parser_codes()
     assert "timeout" in codes
     assert sorted(codes - set(ErrorCode)) == []
 
