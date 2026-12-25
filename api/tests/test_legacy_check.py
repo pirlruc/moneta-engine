@@ -9,6 +9,8 @@ from moneta_ingest.synthetic_legacy import (
     Sheet,
     bank_row,
     bank_sheet,
+    card_row,
+    card_sheet,
     cash_row,
     cash_sheet,
     joint_sheet,
@@ -80,6 +82,40 @@ def test_columns_are_matched_by_value(tmp_path: Path, capsys: pytest.CaptureFixt
     assert "totals_match yes\n" in out
     assert "unknown_category 1\n" in out
     assert code == 4
+
+
+def test_the_old_personal_total_leaves_out_health_and_children(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """That sheet has no column for them, so its total and difference omit them."""
+    bank = (
+        bank_row(amount=-2, scope=_MEMBER),
+        bank_row(amount=-3, scope=_MEMBER, category="Despesas Saúde"),
+        bank_row(amount=-4, scope=_MEMBER, category="Despesas Fixturec"),
+        bank_row(amount=100, scope=_MEMBER, category="Receitas"),
+        bank_row(amount=-10),
+    )
+    header = ("Ano", "Ano-Mês", "Recebido X", "Gasto", "Saldo")
+    member = ("Fixturea", header, ((2024, "2024-01", 100, -7, 93),))
+    _code, out = _run(tmp_path, render((bank_sheet(bank), member)), capsys)
+    assert "parity member D m1.expenses_old.total months 1 equal 1\n" in out
+    assert "parity member E m1.difference_old.total months 1 equal 1\n" in out
+
+
+def test_a_card_line_counts_in_the_month_of_its_value_date(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The closed-card sheet places a line by that date and not by the purchase."""
+    card = card_sheet((card_row(41, value="03-02-2024"),))
+    name, title, _rows = joint_sheet()
+    months = (
+        (None, None, "Ano-Mês", "casa"),
+        (None, None, "2024-01", 10),
+        (None, None, "2024-02", 41),
+    )
+    sheets = (bank_sheet((bank_row(amount=-10),)), card, (name, title, months))
+    _code, out = _run(tmp_path, render(sheets), capsys)
+    assert "parity Conjunta D joint.casa months 2 equal 2\n" in out
 
 
 def test_a_wrong_total_does_not_match(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

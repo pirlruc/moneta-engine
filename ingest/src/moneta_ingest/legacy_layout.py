@@ -78,7 +78,7 @@ SUMMARY = ("Pluton", 20)
 BLOCK_COLUMNS: dict[str, tuple[int, int, int, int]] = {
     "Cetelem": (0, 1, 2, 3),
     "Curve": (0, 1, 2, 3),
-    "Plutus": (0, 1, 3, 4),
+    "Plutus": (0, 1, 2, 4),
 }
 BLOCK_TITLES = ("Data", "Descritivo", "Valor", "Cashback")
 

@@ -184,7 +184,7 @@ def _later(run: _Run, item: _Spend) -> bool:
         return True
     run.batch.staged.append(
         LegacyOverlap(
-            value_date=item.row.booking_date,
+            value_date=item.row.value_date,
             description_norm=description_norm(item.description),
             amount_minor=-item.row.amount_minor,
             legacy_category=item.category,
@@ -212,7 +212,7 @@ def _txn(run: _Run, item: _Spend, digest: bytes, rank: int) -> Txn:
         id=uuid4(),
         account_id=item.account_id,
         booking_date=item.row.booking_date,
-        value_date=item.row.booking_date,
+        value_date=item.row.value_date,
         description_raw=item.description,
         description_norm=norm,
         merchant_key=key,
@@ -274,7 +274,7 @@ def _digest(item: _Spend) -> bytes:
     line = ParsedLine(
         row_no=item.row.row_no,
         booking_date=item.row.booking_date,
-        value_date=item.row.booking_date,
+        value_date=item.row.value_date,
         description=item.description,
         amount_minor=-item.row.amount_minor,
         currency="EUR",

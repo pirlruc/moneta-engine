@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bank export could not be imported: a line with no foreign amount holds dashes, which were read as a bad amount.
 - Card statements could not be imported. The reader now follows the layout of the real statement: it takes the sign of each amount from the running balance, and refuses a file whose debt or cashback total does not match its rows.
 - The legacy workbook gave no row: the reader now follows the sheets and columns of the real workbook, and a sheet that is present but gives no row is an error.
+- The cashback of the old workbook is read as each programme writes it, and links to its purchase. Refunds in the cash and card sheets are kept, and a card line counts in the month of its value date.
 - A statement whose parsed result is larger than 64 KiB, about 300 lines, was reported as a timeout.
 
 ### Changed

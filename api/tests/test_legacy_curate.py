@@ -181,6 +181,7 @@ def _spend(category: str | None) -> LegacySpendRow:
     return LegacySpendRow(
         row_no=1,
         booking_date=date(2024, 1, 5),
+        value_date=date(2024, 1, 5),
         description="COMPRA LOJA TESTE",
         amount_minor=-150,
         category=category,

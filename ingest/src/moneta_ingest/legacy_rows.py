@@ -1,6 +1,6 @@
 """Turn the cells of one legacy row into a typed row, or into a code and a column name."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -29,12 +29,16 @@ class Skip(Exception):
 
 @dataclass(frozen=True)
 class Cells:
-    """The cells of one row, the table they stand in, and the header labels."""
+    """The cells of one row, the table they stand in, and the header labels.
+
+    `notes` holds readings the person should know of. They count when the row is kept.
+    """
 
     table: str
     row: int
     values: tuple[object, ...]
     titles: tuple[str, ...]
+    notes: list[LegacyAnomaly] = field(default_factory=list)
 
     def refusal(self, code: str, index: int) -> LegacyAnomaly:
         """Name the refusal of one cell.
@@ -77,7 +81,7 @@ class Cells:
         return self.day(index)
 
     def money(self, index: int) -> int:
-        """Read a number or a PT-formatted amount.
+        """Read a number or a PT-formatted amount. A longer fraction is rounded and noted.
 
         Returns:
             Minor units.
@@ -86,9 +90,17 @@ class Cells:
             Skip: The cell is not an amount.
         """
         found = as_money(self.value(index))
-        if found is None:
+        if found is not None:
+            return found
+        cents = exact_cents(self.value(index))
+        if cents is None:
             raise Skip(self.refusal("bad_amount", index))
-        return found
+        self.note("rounded_amount", index)
+        return rounded(cents)
+
+    def note(self, code: str, index: int) -> None:
+        """Keep a reading of one cell that changed what it says."""
+        self.notes.append(self.refusal(code, index))
 
     def text(self, index: int, limit: int = _LABEL) -> str:
         """Read a text cell that must be present.
@@ -149,7 +161,7 @@ def conta_row(cells: Cells) -> LegacyContaRow:
 
 
 def levantamento_row(cells: Cells) -> LegacySpendRow:
-    """Build one withdrawal row.
+    """Build one withdrawal row. Spending is positive, and money back is negative.
 
     Returns:
         The row.
@@ -157,8 +169,9 @@ def levantamento_row(cells: Cells) -> LegacySpendRow:
     return LegacySpendRow(
         row_no=cells.row,
         booking_date=cells.day(0),
+        value_date=cells.day(0),
         description=cells.description(1),
-        amount_minor=_spent(cells, 2),
+        amount_minor=cells.money(2),
         scope=_scope(cells, 3),
         category=cells.text(4),
         detail=cells.optional_text(5),
@@ -166,7 +179,7 @@ def levantamento_row(cells: Cells) -> LegacySpendRow:
 
 
 def cartao_row(cells: Cells) -> LegacySpendRow:
-    """Build one closed-card row.
+    """Build one closed-card row. Spending is positive, and money back is negative.
 
     Returns:
         The row.
@@ -174,8 +187,9 @@ def cartao_row(cells: Cells) -> LegacySpendRow:
     return LegacySpendRow(
         row_no=cells.row,
         booking_date=cells.day(0),
+        value_date=cells.day(1),
         description=cells.description(3),
-        amount_minor=_spent(cells, 4),
+        amount_minor=cells.money(4),
         scope=_scope(cells, 5),
         category=cells.text(6),
         detail=cells.optional_text(7),
@@ -254,21 +268,6 @@ def blank(value: object) -> bool:
     if isinstance(value, str):
         return chars(value) == ""
     return value is None
-
-
-def _spent(cells: Cells, index: int) -> int:
-    """Read an amount of a spend table, where spending is positive.
-
-    Returns:
-        Minor units.
-
-    Raises:
-        Skip: The amount is negative, which has no known meaning there.
-    """
-    amount = cells.money(index)
-    if amount < 0:
-        raise Skip(cells.refusal("negative_amount", index))
-    return amount
 
 
 def _scope(cells: Cells, index: int) -> str:

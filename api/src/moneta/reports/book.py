@@ -17,7 +17,7 @@ def parts_of(book: LegacyWorkbook) -> tuple[tuple[Slice, ...], int]:
     ready = [_part(row.value_date, row.scope, row.category, row.amount_minor) for row in book.conta]
     spent = (*book.levantamento, *book.cartao)
     ready.extend(
-        _part(row.booking_date, row.scope, row.category, -row.amount_minor)
+        _part(row.value_date, row.scope, row.category, -row.amount_minor)
         for row in spent
         if row.category
     )

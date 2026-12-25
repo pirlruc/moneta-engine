@@ -39,7 +39,7 @@ def facts_of(book: LegacyWorkbook) -> tuple[Fact, ...]:
     others = _others(book)
     raw = [(row.value_date, row.scope, row.category, row.amount_minor) for row in book.conta]
     raw.extend(
-        (row.booking_date, row.scope, row.category or _WITHDRAWAL, -row.amount_minor)
+        (row.value_date, row.scope, row.category or _WITHDRAWAL, -row.amount_minor)
         for row in (*book.levantamento, *book.cartao)
     )
     found: list[Fact] = []
@@ -156,6 +156,28 @@ def _member(
         yield f"expenses.{name}", expenses
         yield f"difference.{name}", _sum((received, _scaled(expenses, -1)))
         yield f"balance.{name}", _sum((contribution, _scaled(share, -1)))
+    yield from _old_totals(spending, received, totals)
+
+
+def _old_totals(
+    spending: dict[str, Series], received: Series, totals: dict[str, Series]
+) -> Iterator[tuple[str, Series]]:
+    """Yield the totals of one adult as the old sheet adds them.
+
+    That sheet has no column for health or for a child, so neither is in its total.
+
+    Yields:
+        A name and its series.
+    """
+    own = _sum(
+        series
+        for code, series in spending.items()
+        if code != _HEALTH and not code.startswith("other")
+    )
+    for name, total in totals.items():
+        expenses = _sum((own, _halved(total)))
+        yield f"expenses_old.{name}", expenses
+        yield f"difference_old.{name}", _sum((received, _scaled(expenses, -1)))
 
 
 def _kind(facts: Sequence[Fact], label: str, kind: str) -> Series:

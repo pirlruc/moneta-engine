@@ -77,8 +77,8 @@ def cashback_sheet(
 ) -> Sheet:
     """Return the sheet with four programme blocks side by side.
 
-    A Cetelem or Curve row is date, description, amount, cashback. A Plutus row has
-    the amount in the original currency before the amount in euro.
+    A row is date, description, amount, cashback. A purchase is negative. Curve marks the
+    rows that are cashback. Plutus has a token count before a rate, and then a price.
 
     Returns:
         The sheet name, the programme names, and the header row with the rows.
@@ -87,7 +87,7 @@ def cashback_sheet(
     titles = _spread({
         0: ("Data", "Descritivo", "Valor", "Cashback", "Ano-Mês"),
         6: ("Data", "Descritivo", "Valor", "Cashback"),
-        11: ("Data", "Descritivo", "Valor Original", "Valor", "Cashback", "A", "B", "C"),
+        11: ("Data", "Descritivo", "Valor outra nota", "Valor", "Cashback", "A", "B", "C"),
         20: ("Resumo", "Total"),
     })
     body: list[Row] = [titles]
@@ -143,6 +143,7 @@ class CardCells(TypedDict, total=False):
 
     description: str
     category: str | None
+    value: object
 
 
 def bank_row(
@@ -204,7 +205,8 @@ def card_row(
     """
     description = other.get("description", "COMPRA LOJA TESTE")
     category = other.get("category", "Despesas Casa")
-    head = ("06-01-2024", "06-01-2024", 1, description, amount, "Conjunta", category)
+    value = other.get("value", "06-01-2024")
+    head = ("06-01-2024", value, 1, description, amount, "Conjunta", category)
     return (*head, None, 2024, "2024-01", settled)
 
 
@@ -219,9 +221,9 @@ def sample_workbook() -> bytes:
         cash_sheet((cash_row(),)),
         card_sheet((card_row(),)),
         cashback_sheet(
-            (("08-01-2024", "COMPRA LOJA TESTE", 10.5, 0.32),),
-            (("08-01-2024", "COMPRA LOJA CASA", 4, "0,04"),),
-            (("08-01-2024", "COMPRA LOJA CASA", 9, 8, 0.08),),
+            (("08-01-2024", "COMPRA LOJA TESTE", -10.5, 0.32),),
+            (("08-01-2024", "COMPRA LOJA CASA", 0.04, "X"),),
+            (("08-01-2024", "COMPRA LOJA CASA", -8, 0.0533, 0.03, 4.5),),
         ),
         joint_sheet(),
         scope_sheet((("Conjunta", "01-01-2024"), ("Isolada - A", None))),

@@ -140,6 +140,7 @@ def _body[T: _Row](
             continue
         try:
             rows.append(build(cells))
+            report.notes.extend(cells.notes)
         except Skip as skipped:
             report.anomalies.append(skipped.anomaly)
     return rows

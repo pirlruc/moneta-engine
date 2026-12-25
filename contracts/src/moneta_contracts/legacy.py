@@ -8,8 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from moneta_contracts.money import Minor
 
 _CODE = (
-    "^(bad_date|bad_amount|incomplete|unknown_scope|negative_amount|blank_row"
-    "|not_imported|empty_cashback|rounded_cashback|unread)$"
+    "^(bad_date|bad_amount|incomplete|unknown_scope|blank_row|not_cashback"
+    "|not_imported|empty_cashback|rounded_amount|rounded_cashback|unread)$"
 )
 _FAULT = "^(layout_unrecognized|no_rows)$"
 
@@ -51,12 +51,13 @@ class LegacyContaRow(BaseModel):
 
 
 class LegacySpendRow(BaseModel):
-    """One cash, card, or closed-card line."""
+    """One cash, card, or closed-card line. The value date places it in a month."""
 
     model_config = ConfigDict(extra="forbid")
 
     row_no: Annotated[int, Field(ge=1)]
     booking_date: date
+    value_date: date
     description: Annotated[str, Field(min_length=1, max_length=500)]
     amount_minor: Minor
     category: Annotated[str | None, Field(max_length=80)] = None

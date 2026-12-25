@@ -78,12 +78,12 @@ def _book() -> bytes:
         card_row(1, settled="03-01-2024", category=None),
     )
     cetelem = (
-        ("05-01-2024", "COMPRA LOJA TESTE", 10, 0.30),
-        ("05-01-2024", "COMPRA LOJA TESTE", 1, 0.05),
-        ("05-01-2024", "COMPRA LOJA TESTE", 1, 0.05),
+        ("05-01-2024", "COMPRA LOJA TESTE", -10, 0.30),
+        ("05-01-2024", "COMPRA LOJA TESTE", -1, 0.05),
+        ("05-01-2024", "COMPRA LOJA TESTE", -1, 0.05),
     )
-    curve = (("05-01-2024", "COMPRA LOJA CASA", 2, "0,10"),)
-    plutus = (("05-01-2024", "COMPRA LOJA CASA", 2, 2, 0.10),)
+    curve = (("05-01-2024", "COMPRA LOJA CASA", 0.1, "X"),)
+    plutus = (("05-01-2024", "COMPRA LOJA CASA", -2, 0.02, 0.05, 5),)
     ajuda = (
         ("Conjunta", "01-06-2024"),
         ("Isolada - Fixturea", None),

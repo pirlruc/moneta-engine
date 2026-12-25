@@ -153,6 +153,7 @@ def _cash() -> LegacySpendRow:
     return LegacySpendRow(
         row_no=1,
         booking_date=_JAN,
+        value_date=_JAN,
         description="COMPRA LOJA TESTE",
         amount_minor=100,
         category="Despesas Casa",

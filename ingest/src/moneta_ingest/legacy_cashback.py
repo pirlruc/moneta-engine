@@ -1,6 +1,6 @@
 """Read the sheet that holds the programme blocks side by side."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from moneta_contracts.legacy import LegacyAnomaly, LegacyCashbackRow
 from moneta_ingest.folding import fold_label
@@ -60,13 +60,13 @@ def _headed(grid: Grid, report: Report) -> bool:
 
 
 def _wrong_title(titles: tuple[object, ...], programme: str, start: int) -> str:
-    """Name the first label of a block that is not where it is expected.
+    """Name the first label of a block that is not where it is expected. It may say more.
 
     Returns:
         The label, or an empty string when all four are in place.
     """
     for title, offset in zip(BLOCK_TITLES, BLOCK_COLUMNS[programme], strict=True):
-        if _folded(titles, start + offset) != fold_label(title):
+        if not _folded(titles, start + offset).startswith(fold_label(title)):
             return title
     return ""
 
@@ -95,15 +95,60 @@ def _block(grid: Grid, programme: str, start: int, report: Report) -> list[Legac
         )
         if all(blank(value) for value in values[:3]):
             continue
+        cells = Cells(CASHBACK_SHEET, index, values, titles)
         try:
-            rows.append(_row(Cells(CASHBACK_SHEET, index, values, titles), programme, report))
+            rows.append(_BUILD[programme](cells))
+            report.notes.extend(cells.notes)
         except Skip as skipped:
             report.anomalies.append(skipped.anomaly)
     return rows
 
 
-def _row(cells: Cells, programme: str, report: Report) -> LegacyCashbackRow:
-    """Build one programme row.
+def _cetelem(cells: Cells) -> LegacyCashbackRow:
+    """Build a row that holds a purchase as a debit, and its cashback in euros.
+
+    Returns:
+        The row.
+    """
+    return _build(cells, -cells.money(2), _euros(cells))
+
+
+def _curve(cells: Cells) -> LegacyCashbackRow:
+    """Build a row whose mark says that the amount itself is the cashback.
+
+    The purchase is not in the block, so its amount is zero.
+
+    Returns:
+        The row.
+
+    Raises:
+        Skip: There is no mark. The row spends cashback and earns none.
+    """
+    if blank(cells.value(3)):
+        raise Skip(cells.refusal("not_cashback", 3))
+    return _build(cells, 0, cells.money(2))
+
+
+def _plutus(cells: Cells) -> LegacyCashbackRow:
+    """Build a row that holds a purchase as a debit, and its cashback as a rate.
+
+    The reward was paid in tokens. Their number and price give the same euros.
+
+    Returns:
+        The row.
+
+    Raises:
+        Skip: The rate is not between zero and one.
+    """
+    spent = -cells.money(2)
+    cents = exact_cents(cells.value(3))
+    if cents is None or not 0 <= cents <= 100:
+        raise Skip(cells.refusal("bad_amount", 3))
+    return _build(cells, spent, rounded(spent * cents / 100))
+
+
+def _build(cells: Cells, amount_minor: int, cashback_minor: int) -> LegacyCashbackRow:
+    """Build one programme row. The programme is the first word of the labels.
 
     Returns:
         The row.
@@ -112,35 +157,35 @@ def _row(cells: Cells, programme: str, report: Report) -> LegacyCashbackRow:
         row_no=cells.row,
         booking_date=cells.day(0),
         description=cells.description(1),
-        amount_minor=cells.money(2),
-        cashback_minor=_cashback(cells, report),
-        programme=programme,
+        amount_minor=amount_minor,
+        cashback_minor=cashback_minor,
+        programme=cells.titles[0].partition(".")[0],
     )
 
 
-def _cashback(cells: Cells, report: Report) -> int:
-    """Read the cashback. An empty cell is zero, and a longer fraction is rounded.
+def _euros(cells: Cells) -> int:
+    """Read cashback in euros. An empty cell is zero, and a longer fraction is rounded.
 
     Returns:
         Minor units.
     """
     value = cells.value(3)
     if value is None or (isinstance(value, str) and chars(value) in _EMPTY):
-        _note(cells, "empty_cashback", report)
+        cells.note("empty_cashback", 3)
         return 0
     cents = exact_cents(value)
     if cents is None:
         return cells.money(3)
     if as_money(value) is None:
-        _note(cells, "rounded_cashback", report)
+        cells.note("rounded_cashback", 3)
     return rounded(cents)
 
 
-def _note(cells: Cells, code: str, report: Report) -> None:
-    """Count a row that is imported after a reading the person should know of."""
-    report.notes.append(
-        LegacyAnomaly(table=cells.table, row=cells.row, code=code, column=cells.titles[3])
-    )
+_BUILD: dict[str, Callable[[Cells], LegacyCashbackRow]] = {
+    "Cetelem": _cetelem,
+    "Curve": _curve,
+    "Plutus": _plutus,
+}
 
 
 def _summary(grid: Grid, report: Report) -> None:
