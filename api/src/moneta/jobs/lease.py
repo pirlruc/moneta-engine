@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.models import Job
+from moneta.runs.abandon import abandon
 
 LEASE = timedelta(minutes=2)
 
@@ -35,6 +36,7 @@ def claim(db: DbSession, now: datetime) -> Job | None:
             return None
         if job.status == "running" and job.attempts >= job.max_attempts:
             _bury(job, now, "lease_expired")
+            abandon(db, job)
             db.commit()
             continue
         job.status = "running"
@@ -107,7 +109,8 @@ def hold(db: DbSession, job: Job) -> None:
 def fail(db: DbSession, job: Job, now: datetime, error: Exception) -> str:
     """Record why the job failed, after the result was rolled back.
 
-    A lost database is tried again with a growing delay. Anything else is dead at once.
+    A lost database is tried again with a growing delay. Anything else is dead at once. A dead
+    apply job closes its preview in the same transaction.
 
     Args:
         db: A session with nothing to roll back. The caller commits.
@@ -119,14 +122,9 @@ def fail(db: DbSession, job: Job, now: datetime, error: Exception) -> str:
         The stored error code. It is a fixed word and holds no data.
     """
     if not _transient(error):
-        code = "rejected" if isinstance(error, ValueError) else "failed"
-        _set(db, job, status="dead", finished_at=now, locked_until=None, last_error_code=code)
-        return code
+        return _dead(db, job, now, "rejected" if isinstance(error, ValueError) else "failed")
     if job.attempts >= job.max_attempts:
-        _set(
-            db, job, status="dead", finished_at=now, locked_until=None, last_error_code="transport"
-        )
-        return "transport"
+        return _dead(db, job, now, "transport")
     _set(
         db,
         job,
@@ -155,6 +153,17 @@ def release(db: DbSession, job: Job) -> None:
         locked_until=None,
         dedupe_key=None,
     )
+
+
+def _dead(db: DbSession, job: Job, now: datetime, code: str) -> str:
+    """Mark a claimed job that will not run again, when this claim still holds it.
+
+    Returns:
+        The stored error code.
+    """
+    if _set(db, job, status="dead", finished_at=now, locked_until=None, last_error_code=code):
+        abandon(db, job)
+    return code
 
 
 def _transient(error: Exception) -> bool:

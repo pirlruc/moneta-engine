@@ -74,6 +74,7 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 - `alembic check` reports a false difference for an index on a JSON expression, so the inbox sorts on `import_row.value_date`. Staging fills it, and the upgrade backfills it. It is nullable, because 0.1.0 does not write it.
 - The worker is `jobs/loop.py`. A claim commits on its own with a token; the result transaction ends with an update by that token, and zero rows rolls it back (`jobs/lease.py`). A job must not write to its own `job` row, because the heartbeat updates it from another connection.
 - `enqueue` joins the waiting job of the same `dedupe_key` and locks it until the caller commits. A job given back to the queue loses its key, because a newer job may already hold it.
+- A dead apply job sets its preview to `failed` (`runs/abandon.py`, called where `jobs/lease.py` marks a job dead). `revert` still takes only `applied`, so lines a failed apply had committed are undone after a second, successful acceptance.
 - `run_once` does not do the nightly work; the loop calls `run_nightly` first. A test of one job needs no night.
 - `alembic.ini` sets up logging and turns off the loggers that exist. A test that reads `caplog` turns its logger back on. The worker does not use `logging`: it calls `moneta.logging.log`.
 - `entry.py` loads each command of `moneta.commands` when it is asked for, so `worker --check` imports no model and no API. Keep heavy imports out of `entry.py`, and keep the import in `docker/moneta` inside the `__main__` guard.

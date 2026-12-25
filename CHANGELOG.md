@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An apply whose job is dead no longer leaves its preview `applying`. The preview is `failed` and can be accepted again.
 - A worker that is killed no longer retries the same job for ever, and one failed job no longer stops it or leaves a partial write.
 - A command that was started without `DATABASE_URL` no longer uses a local database.
 - The nightly work is no longer queued at every poll of 03:00, or missed when the worker is busy then.
