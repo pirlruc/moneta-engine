@@ -7,7 +7,6 @@ from moneta.auth.tokens import hashes_match
 from moneta.errors import problem
 
 _MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-_MAX_BODY = 1_000_000
 
 
 def client_ip(request: Request, *, trusted_proxy: bool) -> str:
@@ -23,14 +22,6 @@ def client_ip(request: Request, *, trusted_proxy: bool) -> str:
     if request.client is None:
         return "unknown"
     return request.client.host
-
-
-def refuse_large(request: Request) -> JSONResponse | None:
-    """Return a refusal when Content-Length exceeds one megabyte."""
-    raw = request.headers.get("content-length")
-    if raw is not None and raw.isdigit() and int(raw) > _MAX_BODY:
-        return problem(413, "body_too_large", "The body is too large.")
-    return None
 
 
 def csrf_problem(request: Request, secret: str, stored: bytes) -> JSONResponse | None:

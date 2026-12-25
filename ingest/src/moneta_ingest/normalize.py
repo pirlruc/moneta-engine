@@ -31,7 +31,8 @@ _RULES: tuple[_Rule, ...] = (
 _CARD = re.compile(r"^\d{6,8}(\.\d{1,3})? ")
 _MANDATE = re.compile(r"-\d{6,}$")
 _SEPA = re.compile(r" - (.*)$")
-_COMPANY = re.compile(r"(?:\s+(?:S\.?A\.?|LDA|UNIPESSOAL.*))+$")
+_COMPANY_FORMS = frozenset({"SA", "S.A", "SA.", "S.A.", "LDA"})
+_SOLE_OWNER = "UNIPESSOAL"
 _REGEX_LIMIT = 200
 
 
@@ -165,8 +166,21 @@ def _clean(norm: str, kind: TxnType, amount_minor: int) -> tuple[str, str | None
     text = _strip_card(_strip_type(norm, kind, amount_minor))
     text = _MANDATE.sub("", text).strip()
     text, reference = _sepa(text)
-    kept = " ".join(token for token in text.split() if not _mixed(token))
-    return _COMPANY.sub("", kept).strip(), reference
+    kept = [token for token in text.split() if not _mixed(token)]
+    return " ".join(_without_company(kept)), reference
+
+
+def _without_company(tokens: list[str]) -> list[str]:
+    """Drop the legal form at the end. The first token is a name and always stays.
+
+    Returns:
+        The tokens before the legal form.
+    """
+    owners = (at for at, token in enumerate(tokens) if at and token.startswith(_SOLE_OWNER))
+    end = next(owners, len(tokens))
+    while end > 1 and tokens[end - 1] in _COMPANY_FORMS:
+        end -= 1
+    return tokens[:end]
 
 
 def _apply_alias(text: str, aliases: Sequence[Alias]) -> str:

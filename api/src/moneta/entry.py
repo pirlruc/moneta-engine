@@ -30,5 +30,14 @@ def run_server(settings: Settings, launch: Launch | None = None) -> int:
         Zero when the server returns.
     """
     start = uvicorn.run if launch is None else launch
-    start(create_app(settings), host=settings.bind_host, port=_PORT)
+    start(
+        create_app(settings),
+        host=settings.bind_host,
+        port=_PORT,
+        # The application alone reads forwarded headers, so uvicorn must not rewrite the address.
+        proxy_headers=False,
+        server_header=False,
+        # The access log holds the query string, and a search puts statement text there.
+        access_log=False,
+    )
     return 0

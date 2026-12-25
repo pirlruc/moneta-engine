@@ -7,8 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Two uploads at the same time could leave the same line pending twice, or answer 500 for two copies of one file.
+- A file name with accented letters or a semicolon was stored damaged.
+- A NUL character in a text field returned 500. It returns 422 `invalid_body`.
+- Every upload to the published image failed with 500. The parser process runs the entry script again, and that started a second server.
+- A statement whose parsed result is larger than 64 KiB, about 300 lines, was reported as a timeout.
+
 ### Changed
 
+- A file is parsed off the event loop, so other requests are answered meanwhile. One process takes four uploads and runs two parsers. Beyond that the answer is 503 `busy` with `Retry-After`.
+- A parser process that cannot start answers 503 `parser_unavailable`.
+- A file that was already imported is answered with 409 before it is parsed.
+- A request body over 1 MiB is refused with 413, also when it declares no length. An imported rule file may be 4 MiB and a statement 10 MiB.
+- The service no longer serves `/docs`, `/redoc`, or `/openapi.json`. The committed `openapi.json` describes the API.
+- uvicorn writes no access log, because a search puts statement text in the query string. It no longer rewrites the client address from forwarded headers.
+- A statement of more than 10 000 lines is refused with `too_large`.
 - The image is built from Wolfi packages. It has no shell and no package manager, and the application files are read-only for the runtime user.
 - A conversion fee, its stamp duty, and a refund copy the split of their purchase when both are in one file.
 - A refund that found no purchase is proposed from the purchases of its merchant, and its confidence stays under the high band.
@@ -29,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Every response has a content security policy, a referrer policy, a resource policy, and, with secure cookies, `Strict-Transport-Security`.
+- An unexpected error answers 500 `internal_error`. The log has its type and the route, never its message. Database errors leave out their parameters.
+- A text cell of the CSV export that a spreadsheet would run as a formula starts with an apostrophe. Amounts and dates are unchanged.
+- The parser process writes nothing to the log, so a library message cannot quote the file. It also writes no core dump.
 - The image scan needs no waiver. The packages behind eleven expired waivers are gone.
 - `pillow` and `pypdfium2` are no longer installed. The engine did not use them.
 
