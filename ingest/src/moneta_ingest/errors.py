@@ -5,6 +5,7 @@ _CODES = frozenset({
     "too_large",
     "layout_unrecognized",
     "header_missing",
+    "no_rows",
     "bad_date",
     "bad_amount",
     "balance_mismatch",

@@ -1,49 +1,50 @@
-"""Register legacy cash, card, cashback, and adjustment rows."""
+"""Register legacy cash and closed-card rows."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from moneta.migration.counts import ApplyCounts, line_exists
-from moneta.migration.curate import scope_role, subcategory_code
-from moneta.models import (
-    Account,
-    Allocation,
-    CashbackEntry,
-    CashbackProgram,
-    Category,
-    HouseholdMember,
-    LegacyOverlap,
-    ReferenceIncome,
-    Scope,
-    SettlementAdjustment,
-    Txn,
-    TxnLink,
-)
-from moneta_contracts.legacy import (
-    LegacyAdjustment,
-    LegacyCashbackRow,
-    LegacySpendRow,
-    LegacyWorkbook,
-)
+from moneta.migration.counts import ApplyCounts
+from moneta.migration.lookup import Batch, Lookup, settlements
+from moneta.migration.rewards import apply_rewards
+from moneta.migration.routes import CARD, routed
+from moneta.models import Account, Allocation, LegacyOverlap, Txn, TxnLink
+from moneta_contracts.legacy import LegacySpendRow, LegacyWorkbook
 from moneta_contracts.statements import ParsedLine
 from moneta_ingest.fingerprint import occurrences, row_fingerprint
 from moneta_ingest.normalize import classify_type, description_norm, merchant_key
 
 _EPOCH = date(2000, 1, 1)
-_CETELEM = "cetelem"
 _WITHDRAWAL = "Despesas Levantamento"
-_SETTLEMENT = "Despesas Cartão Crédito"
-_Chooser = Callable[[LegacySpendRow], Account]
+
+
+@dataclass(frozen=True)
+class Actor:
+    """Who confirms the lines, when, and the last day that is registered."""
+
+    user_id: UUID
+    now: datetime
+    cutoff: date | None
+
+
+@dataclass(frozen=True)
+class _Spend:
+    """One spend row, with its account and the description it is stored with."""
+
+    source: str
+    account_id: UUID
+    description: str
+    category: str
+    row: LegacySpendRow
 
 
 @dataclass
 class _Tally:
-    """Running counts for one apply of the extra tables."""
+    """Running counts for the spend tables."""
 
     registered: int = 0
     overlap: int = 0
@@ -52,243 +53,47 @@ class _Tally:
 
 
 @dataclass(frozen=True)
-class _Line:
-    """One spend row ready to insert."""
+class _Run:
+    """What every spend line of one run shares."""
 
-    account: Account
-    row: LegacySpendRow
-    amount_minor: int
-    category: str
-    digest: bytes
-    rank: int
-
-
-@dataclass(frozen=True)
-class _Pass:
-    """The cutoff and the table being written."""
-
-    cutoff: date | None
-    source: str
+    actor: Actor
+    found: Lookup
+    batch: Batch
     tally: _Tally
 
 
 def apply_rest(
     db: DbSession,
     book: LegacyWorkbook,
-    cutoff: date | None,
-    user_id: UUID,
-    now: datetime,
+    actor: Actor,
+    found: Lookup,
 ) -> ApplyCounts:
-    """Register the cash, card, cashback, and adjustment tables.
+    """Register the cash, card, cashback, and reference rows.
 
     A cash or card row after the cutoff is staged. A card line links to the
-    bank settlement on the same value date when that row is still free.
+    bank settlement on its settlement date when that line is still free.
 
     Returns:
         The counts for these tables. Bank lines are not included.
     """
-    tally = _Tally()
-    _cash(db, book, user_id, now, _Pass(cutoff, "levantamento", tally))
-    _cards(db, book, user_id, now, _Pass(cutoff, "cartao", tally))
-    _cashback(db, book, tally)
-    _adjustments(db, book, tally)
-    return ApplyCounts(tally.registered, tally.overlap, tally.skipped, tally.unlinked)
-
-
-def _cash(db: DbSession, book: LegacyWorkbook, user_id: UUID, now: datetime, job: _Pass) -> None:
-    """Register withdrawals. A positive amount is stored as a negative line."""
-    prepared = _prepare(db, book.levantamento, _chooser(db), job)
-    _insert_many(db, prepared, user_id, now, job.tally)
-
-
-def _cards(db: DbSession, book: LegacyWorkbook, user_id: UUID, now: datetime, job: _Pass) -> None:
-    """Register closed-card lines and link each one to a free bank settlement."""
-    barclays = _account(db, "Barclays", "credit_card", closed=True)
-    prepared = _prepare(db, book.cartao, lambda _row: barclays, job)
-    saved = _insert_many(db, prepared, user_id, now, job.tally)
-    for txn, row in saved:
-        _link_card(db, txn, row, job.tally)
-
-
-def _prepare(
-    db: DbSession,
-    rows: Sequence[LegacySpendRow],
-    choose: _Chooser,
-    job: _Pass,
-) -> tuple[_Line, ...]:
-    """Keep rows on or before the cutoff that are not already stored.
-
-    Returns:
-        The lines, ranked when one fingerprint occurs more than once.
-    """
-    chosen = _kept(db, rows, choose, job)
-    ranks = occurrences(tuple(item.digest for item in chosen))
-    paired = zip(chosen, ranks, strict=True)
-    return tuple(_ranked(item, rank) for item, rank in paired)
-
-
-def _kept(
-    db: DbSession,
-    rows: Sequence[LegacySpendRow],
-    choose: _Chooser,
-    job: _Pass,
-) -> tuple[_Line, ...]:
-    """Stage rows after the cutoff and return the rest.
-
-    Returns:
-        The lines, still with occurrence 0.
-    """
-    kept: list[_Line] = []
-    for row in rows:
-        if _later(job.cutoff, row.booking_date):
-            _stage(db, row, job.source, job.tally)
-            continue
-        built = _build(choose(row), row, job.source)
-        if built is None:
-            job.tally.skipped += 1
-            continue
-        kept.append(built)
-    return tuple(kept)
-
-
-def _build(account: Account, row: LegacySpendRow, source: str) -> _Line | None:
-    """Return one line, flipping a positive withdrawal.
-
-    Returns:
-        None when a card row has no category.
-    """
-    amount = row.amount_minor
-    category = row.category
-    if source == "levantamento":
-        amount = _negative(amount)
-        category = _WITHDRAWAL if _routed(row.category) or row.category is None else row.category
-    if category is None:
-        return None
-    return _line(account, row, amount, category)
-
-
-def _insert_many(
-    db: DbSession,
-    lines: Sequence[_Line],
-    user_id: UUID,
-    now: datetime,
-    tally: _Tally,
-) -> tuple[tuple[Txn, LegacySpendRow], ...]:
-    """Insert each line that is not already stored.
-
-    Returns:
-        The inserted lines, in order.
-    """
-    saved: list[tuple[Txn, LegacySpendRow]] = []
-    for item in lines:
-        if line_exists(db, item.account.id, item.digest, item.rank):
-            tally.skipped += 1
-            continue
-        txn = _txn(item, user_id, now)
-        db.add(txn)
-        db.flush()
-        _part(db, txn.id, item)
-        tally.registered += 1
-        saved.append((txn, item.row))
-    return tuple(saved)
-
-
-def _link_card(db: DbSession, txn: Txn, row: LegacySpendRow, tally: _Tally) -> None:
-    """Link a card line to the bank settlement, or count the miss."""
-    bank = None if row.settlement_date is None else _settlement(db, row.settlement_date)
-    if bank is None:
-        tally.unlinked += 1
-        return
-    db.add(
-        TxnLink(
-            from_txn_id=bank.id,
-            to_txn_id=txn.id,
-            link_type="card_settlement",
-            created_by="auto",
-        )
+    run = _Run(actor, found, Batch(), _Tally())
+    cash = _cash(db, book.levantamento)
+    cards = _cards(db, book.cartao, run.tally)
+    _register(run, cash)
+    linkable = _register(run, cards)
+    run.batch.save(db)
+    _link(db, linkable, run)
+    run.batch.save(db)
+    rewards = apply_rewards(db, book)
+    return ApplyCounts(
+        run.tally.registered + rewards.registered,
+        run.tally.overlap,
+        run.tally.skipped + rewards.skipped,
+        run.tally.unlinked,
     )
 
 
-def _cashback(db: DbSession, book: LegacyWorkbook, tally: _Tally) -> None:
-    """Store programme rows. Only the live card programme is active."""
-    for row in book.cashback:
-        programme = _programme(db, row.programme)
-        if _cashback_exists(db, programme.id, row):
-            tally.skipped += 1
-            continue
-        db.add(_entry(db, programme, row))
-        tally.registered += 1
-
-
-def _adjustments(db: DbSession, book: LegacyWorkbook, tally: _Tally) -> None:
-    """Store a dated label as a settlement and an undated label as income."""
-    pair = _pair(db, book)
-    for row in book.adjustments:
-        day = row.booking_date
-        if day is None:
-            _income(db, book, row, tally)
-            continue
-        if pair is None or _adjustment_exists(db, row):
-            tally.skipped += 1
-            continue
-        db.add(_adjustment(row, pair, day))
-        tally.registered += 1
-
-
-def _chooser(db: DbSession) -> _Chooser:
-    """Return the account picker for a withdrawal category.
-
-    Returns:
-        The picker.
-    """
-
-    def choose(row: LegacySpendRow) -> Account:
-        """Return the account a withdrawal category names.
-
-        Returns:
-            The account.
-        """
-        name = _destination(row.category)
-        kind = "cash" if name == "Cash" else "credit_card"
-        return _account(db, name, kind, closed=name == "Plutus")
-
-    return choose
-
-
-def _destination(category: str | None) -> str:
-    """Return the account name for a withdrawal category.
-
-    Returns:
-        Cetelem, Plutus, or Cash.
-    """
-    if category is not None and category.startswith("Cetelem -"):
-        return "Cetelem"
-    if category is not None and category.startswith("Plutus -"):
-        return "Plutus"
-    return "Cash"
-
-
-def _routed(category: str | None) -> bool:
-    """Return whether the category names an account.
-
-    Returns:
-        True for a Cetelem or Plutus label.
-    """
-    return _destination(category) != "Cash"
-
-
-def _negative(amount: int) -> int:
-    """Return a withdrawal amount as a debit.
-
-    Returns:
-        The negative amount. A negative or zero amount is unchanged.
-    """
-    if amount > 0:
-        return -amount
-    return amount
-
-
-def _account(db: DbSession, name: str, kind: str, *, closed: bool) -> Account:
+def account(db: DbSession, name: str, kind: str, *, closed: bool) -> Account:
     """Return a named account, creating it when it is missing.
 
     Returns:
@@ -309,342 +114,169 @@ def _account(db: DbSession, name: str, kind: str, *, closed: bool) -> Account:
     return created
 
 
-def _line(account: Account, row: LegacySpendRow, amount: int, category: str) -> _Line:
-    """Build one unsaved line. The balance in the fingerprint is empty.
+def _cash(db: DbSession, rows: Sequence[LegacySpendRow]) -> tuple[_Spend, ...]:
+    """Send each withdrawal row to the account its description names.
 
     Returns:
-        The line.
+        The rows with their accounts.
     """
-    return _Line(account, row, amount, category, _digest(account.id, row, amount), 0)
+    ids: dict[str, UUID] = {}
+    spent: list[_Spend] = []
+    for row in rows:
+        name, description = routed(row.description)
+        if name not in ids:
+            kind = "credit_card" if name in CARD else "cash"
+            ids[name] = account(db, name, kind, closed=name == "Plutus").id
+        category = row.category or _WITHDRAWAL
+        spent.append(_Spend("levantamento", ids[name], description, category, row))
+    return tuple(spent)
 
 
-def _ranked(item: _Line, rank: int) -> _Line:
-    """Copy a line with its occurrence.
+def _cards(db: DbSession, rows: Sequence[LegacySpendRow], tally: _Tally) -> tuple[_Spend, ...]:
+    """Put each card row on the closed card. A row without a category is skipped.
 
     Returns:
-        The ranked line.
+        The rows with their account.
     """
-    return _Line(item.account, item.row, item.amount_minor, item.category, item.digest, rank)
+    if not rows:
+        return ()
+    card = account(db, "Barclays", "credit_card", closed=True).id
+    tally.skipped += sum(1 for row in rows if row.category is None)
+    return tuple(
+        _Spend("cartao", card, row.description, row.category, row)
+        for row in rows
+        if row.category is not None
+    )
 
 
-def _txn(item: _Line, user_id: UUID, now: datetime) -> Txn:
-    """Build the ledger line.
+def _register(run: _Run, spent: Sequence[_Spend]) -> tuple[tuple[Txn, LegacySpendRow], ...]:
+    """Stage rows after the cutoff and add the others that are not stored.
+
+    Returns:
+        The new lines, in order.
+    """
+    due = tuple(item for item in spent if not _later(run, item))
+    prints = tuple(_digest(item) for item in due)
+    saved: list[tuple[Txn, LegacySpendRow]] = []
+    for item, digest, rank in zip(due, prints, occurrences(prints), strict=True):
+        if (item.account_id, digest, rank) in run.found.stored:
+            run.tally.skipped += 1
+            continue
+        txn = _txn(run, item, digest, rank)
+        run.batch.lines.append(txn)
+        _part(run, txn.id, item)
+        run.tally.registered += 1
+        saved.append((txn, item.row))
+    return tuple(saved)
+
+
+def _later(run: _Run, item: _Spend) -> bool:
+    """Stage a row dated after the cutoff.
+
+    Returns:
+        Whether the row is after the cutoff.
+    """
+    cutoff = run.actor.cutoff
+    if cutoff is None or item.row.booking_date <= cutoff:
+        return False
+    if (item.source, item.row.row_no, -item.row.amount_minor) in run.found.staged:
+        run.tally.skipped += 1
+        return True
+    run.batch.staged.append(
+        LegacyOverlap(
+            value_date=item.row.booking_date,
+            description_norm=description_norm(item.description),
+            amount_minor=-item.row.amount_minor,
+            legacy_category=item.category,
+            legacy_label=item.row.detail,
+            scope_label=item.row.scope,
+            row_no=item.row.row_no,
+            source=item.source,
+        )
+    )
+    run.tally.overlap += 1
+    return True
+
+
+def _txn(run: _Run, item: _Spend, digest: bytes, rank: int) -> Txn:
+    """Build the ledger line. Spending is positive in the sheet and a debit here.
 
     Returns:
         The unsaved line.
     """
-    norm = description_norm(item.row.description)
-    kind = classify_type(norm, item.amount_minor)
-    key, _reference = merchant_key(norm, kind, item.amount_minor)
+    amount = -item.row.amount_minor
+    norm = description_norm(item.description)
+    kind = classify_type(norm, amount)
+    key, _reference = merchant_key(norm, kind, amount)
     return Txn(
-        account_id=item.account.id,
+        id=uuid4(),
+        account_id=item.account_id,
         booking_date=item.row.booking_date,
         value_date=item.row.booking_date,
-        description_raw=item.row.description,
+        description_raw=item.description,
         description_norm=norm,
         merchant_key=key,
         txn_type=kind.value,
-        amount_minor=item.amount_minor,
+        amount_minor=amount,
         currency="EUR",
-        fingerprint=item.digest,
-        occurrence=item.rank,
-        confirmed_by=user_id,
-        confirmed_at=now,
+        fingerprint=digest,
+        occurrence=rank,
+        confirmed_by=run.actor.user_id,
+        confirmed_at=run.actor.now,
         legacy=True,
     )
 
 
-def _part(db: DbSession, txn_id: UUID, item: _Line) -> None:
-    """Insert the single legacy part of a spend line."""
-    db.add(
-        Allocation(
-            txn_id=txn_id,
-            position=0,
-            amount_minor=item.amount_minor,
-            scope_id=_joint(db),
-            category_id=_category(db, item.category),
-            source="legacy",
-        )
-    )
-
-
-def _settlement(db: DbSession, day: date) -> Txn | None:
-    """Return a bank line of that value date that is not already a card settlement.
-
-    Returns:
-        The line, or None.
-    """
-    stmt = (
-        select(Txn)
-        .join(Allocation, Allocation.txn_id == Txn.id)
-        .join(Category, Category.id == Allocation.category_id)
-        .where(Txn.value_date == day, Category.legacy_name == _SETTLEMENT)
-        .order_by(Txn.id)
-    )
-    for txn in db.scalars(stmt):
-        if _free(db, txn.id):
-            return txn
-    return None
-
-
-def _free(db: DbSession, txn_id: UUID) -> bool:
-    """Return whether this bank line has no card-settlement link yet.
-
-    Returns:
-        True when the link is still available.
-    """
-    stmt = select(TxnLink.id).where(
-        TxnLink.from_txn_id == txn_id,
-        TxnLink.link_type == "card_settlement",
-    )
-    return db.scalars(stmt).first() is None
-
-
-def _programme(db: DbSession, name: str) -> CashbackProgram:
-    """Return the programme, creating it when it is missing.
-
-    Returns:
-        The programme. Only Cetelem is active.
-    """
-    code = subcategory_code(name)
-    found = db.scalars(select(CashbackProgram).where(CashbackProgram.code == code)).first()
-    if found is not None:
-        return found
-    created = CashbackProgram(
-        code=code,
-        name=name,
-        active=code == _CETELEM,
-        account_id=_cetelem(db).id if code == _CETELEM else None,
-    )
-    db.add(created)
-    db.flush()
-    return created
-
-
-def _entry(db: DbSession, programme: CashbackProgram, row: LegacyCashbackRow) -> CashbackEntry:
-    """Build one legacy cashback row, linked when a line matches it.
-
-    Returns:
-        The unsaved entry.
-    """
-    return CashbackEntry(
-        program_id=programme.id,
-        txn_id=_match(db, programme, row),
-        entry_date=row.booking_date,
-        merchant=row.description,
-        base_minor=row.amount_minor,
-        cashback_minor=row.cashback_minor,
+def _part(run: _Run, txn_id: UUID, item: _Spend) -> None:
+    """Add the single part of a spend line, with its scope and mapped label."""
+    subcategory_id: UUID | None = None
+    tags: tuple[UUID, ...] = ()
+    if item.row.detail is not None:
+        subcategory_id, tags = run.found.maps[item.category, item.row.detail]
+    part = Allocation(
+        txn_id=txn_id,
+        position=0,
+        amount_minor=-item.row.amount_minor,
+        scope_id=run.found.scope(item.row.scope),
+        category_id=run.found.categories[item.category],
+        subcategory_id=subcategory_id,
         source="legacy",
     )
+    run.batch.part(part, tags if subcategory_id is not None else ())
 
 
-def _match(db: DbSession, programme: CashbackProgram, row: LegacyCashbackRow) -> UUID | None:
-    """Return a line on the programme account with the same day, merchant, and amount.
-
-    Returns:
-        The line id, or None.
-    """
-    if programme.account_id is None:
-        return None
-    norm = description_norm(row.description)
-    kind = classify_type(norm, row.amount_minor)
-    key, _reference = merchant_key(norm, kind, row.amount_minor)
-    stmt = select(Txn.id).where(
-        Txn.account_id == programme.account_id,
-        Txn.value_date == row.booking_date,
-        Txn.merchant_key == key,
-        Txn.amount_minor == row.amount_minor,
-    )
-    return db.scalars(stmt).first()
-
-
-def _income(db: DbSession, book: LegacyWorkbook, row: LegacyAdjustment, tally: _Tally) -> None:
-    """Store one monthly reference figure."""
-    start = _EPOCH if book.start_date is None else book.start_date
-    if _income_exists(db, row, start):
-        tally.skipped += 1
+def _link(db: DbSession, saved: Sequence[tuple[Txn, LegacySpendRow]], run: _Run) -> None:
+    """Link each new card line to a free bank settlement, or count the miss."""
+    if not saved:
         return
-    db.add(
-        ReferenceIncome(
-            label=row.label,
-            monthly_minor=row.amount_minor,
-            months_per_year=14,
-            valid_from=start,
+    free = settlements(db)
+    for txn, row in saved:
+        ids = free.get(row.settlement_date) if row.settlement_date else None
+        if not ids:
+            run.tally.unlinked += 1
+            continue
+        run.batch.links.append(
+            TxnLink(
+                from_txn_id=ids.pop(0),
+                to_txn_id=txn.id,
+                link_type="card_settlement",
+                created_by="auto",
+            )
         )
-    )
-    tally.registered += 1
 
 
-def _pair(db: DbSession, book: LegacyWorkbook) -> tuple[UUID, UUID] | None:
-    """Return the two personal members named by this workbook.
-
-    Returns:
-        The payer and the payee, or None when the workbook does not name two.
-    """
-    labels = tuple(label for label in book.scopes if scope_role(label) == "personal")
-    if len(labels) != 2:
-        return None
-    stmt = (
-        select(HouseholdMember.id)
-        .join(Scope, Scope.member_id == HouseholdMember.id)
-        .where(Scope.legacy_label.in_(labels))
-        .order_by(HouseholdMember.id)
-    )
-    ids = tuple(db.scalars(stmt))
-    return ids[0], ids[1]
-
-
-def _adjustment(row: LegacyAdjustment, pair: tuple[UUID, UUID], day: date) -> SettlementAdjustment:
-    """Build one settlement row.
-
-    Returns:
-        The unsaved row.
-    """
-    return SettlementAdjustment(
-        entry_date=day,
-        label=row.label,
-        amount_minor=row.amount_minor,
-        payer_member_id=pair[0],
-        payee_member_id=pair[1],
-    )
-
-
-def _stage(db: DbSession, row: LegacySpendRow, source: str, tally: _Tally) -> None:
-    """Insert one overlap row, or count it when it is already staged."""
-    if _overlap_exists(db, row, source):
-        tally.skipped += 1
-        return
-    db.add(_overlap(row, source))
-    tally.overlap += 1
-
-
-def _later(cutoff: date | None, day: date) -> bool:
-    """Return whether the day is strictly after the cutoff.
-
-    Returns:
-        False when there is no cutoff.
-    """
-    if cutoff is None:
-        return False
-    return day > cutoff
-
-
-def _digest(account_id: UUID, row: LegacySpendRow, amount: int) -> bytes:
+def _digest(item: _Spend) -> bytes:
     """Hash one spend line. The balance is empty.
 
     Returns:
         The digest.
     """
     line = ParsedLine(
-        row_no=row.row_no,
-        booking_date=row.booking_date,
-        value_date=row.booking_date,
-        description=row.description,
-        amount_minor=amount,
+        row_no=item.row.row_no,
+        booking_date=item.row.booking_date,
+        value_date=item.row.booking_date,
+        description=item.description,
+        amount_minor=-item.row.amount_minor,
         currency="EUR",
     )
-    return row_fingerprint(str(account_id), line, description_norm(row.description))
-
-
-def _joint(db: DbSession) -> UUID:
-    """Return the joint scope id.
-
-    Returns:
-        The id.
-    """
-    return db.scalars(select(Scope.id).where(Scope.code == "joint")).one()
-
-
-def _category(db: DbSession, name: str) -> UUID:
-    """Return the category id for a legacy name.
-
-    Returns:
-        The id.
-    """
-    stmt = select(Category.id).where(Category.legacy_name == name)
-    return db.scalars(stmt).one()
-
-
-def _cetelem(db: DbSession) -> Account:
-    """Return the live card account.
-
-    Returns:
-        The account.
-    """
-    return _account(db, "Cetelem", "credit_card", closed=False)
-
-
-def _overlap_exists(db: DbSession, row: LegacySpendRow, source: str) -> bool:
-    """Return whether this sheet row is already staged.
-
-    Returns:
-        True when the source, row number, and amount are stored.
-    """
-    stmt = select(LegacyOverlap.id).where(
-        LegacyOverlap.source == source,
-        LegacyOverlap.row_no == row.row_no,
-        LegacyOverlap.amount_minor == row.amount_minor,
-    )
-    return db.scalars(stmt).first() is not None
-
-
-def _cashback_exists(db: DbSession, programme_id: UUID, row: LegacyCashbackRow) -> bool:
-    """Return whether this programme row is already stored.
-
-    Returns:
-        True when the day, merchant, and cashback amount match.
-    """
-    stmt = select(CashbackEntry.id).where(
-        CashbackEntry.program_id == programme_id,
-        CashbackEntry.entry_date == row.booking_date,
-        CashbackEntry.merchant == row.description,
-        CashbackEntry.cashback_minor == row.cashback_minor,
-    )
-    return db.scalars(stmt).first() is not None
-
-
-def _adjustment_exists(db: DbSession, row: LegacyAdjustment) -> bool:
-    """Return whether this dated adjustment is already stored.
-
-    Returns:
-        True when the label, day, and amount match.
-    """
-    stmt = select(SettlementAdjustment.id).where(
-        SettlementAdjustment.label == row.label,
-        SettlementAdjustment.entry_date == row.booking_date,
-        SettlementAdjustment.amount_minor == row.amount_minor,
-    )
-    return db.scalars(stmt).first() is not None
-
-
-def _income_exists(db: DbSession, row: LegacyAdjustment, start: date) -> bool:
-    """Return whether this reference income is already stored.
-
-    Returns:
-        True when the label, amount, and start match.
-    """
-    stmt = select(ReferenceIncome.id).where(
-        ReferenceIncome.label == row.label,
-        ReferenceIncome.monthly_minor == row.amount_minor,
-        ReferenceIncome.valid_from == start,
-    )
-    return db.scalars(stmt).first() is not None
-
-
-def _overlap(row: LegacySpendRow, source: str) -> LegacyOverlap:
-    """Build one staged spend row.
-
-    Returns:
-        The row.
-    """
-    label = row.category if row.category is not None else _WITHDRAWAL
-    return LegacyOverlap(
-        value_date=row.booking_date,
-        description_norm=description_norm(row.description),
-        amount_minor=row.amount_minor,
-        legacy_category=label,
-        legacy_label=None,
-        scope_label="Conjunta",
-        row_no=row.row_no,
-        source=source,
-    )
+    return row_fingerprint(str(item.account_id), line, description_norm(item.description))

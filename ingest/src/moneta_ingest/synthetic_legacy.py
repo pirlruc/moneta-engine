@@ -1,20 +1,28 @@
-"""Synthetic legacy workbooks built in memory. No workbook file is stored."""
+"""Synthetic legacy workbooks built in memory. No workbook file is stored.
+
+The sheets have the layout of the household workbook, with invented names and figures.
+"""
 
 from collections.abc import Sequence
 from datetime import datetime
 from io import BytesIO
-from typing import Protocol
+from typing import Protocol, TypedDict, Unpack
 
 from openpyxl import Workbook
 
-from moneta_ingest.legacy_workbook import (
-    adjustment_titles,
-    ajuda_titles,
-    cartao_titles,
-    cashback_titles,
-    conta_titles,
-    levantamento_titles,
+from moneta_ingest.legacy_layout import (
+    CARTAO,
+    CASHBACK_SHEET,
+    CONTA,
+    JOINT_SHEET,
+    LEVANTAMENTO,
+    REFERENCE_LABEL,
+    SCOPE_SHEET,
+    SCOPE_TITLES,
 )
+
+Row = tuple[object, ...]
+Sheet = tuple[str, Row, tuple[Row, ...]]
 
 
 class _Sheet(Protocol):
@@ -26,6 +34,180 @@ class _Sheet(Protocol):
         """Write one cell."""
 
 
+def conta_titles() -> tuple[str, ...]:
+    """Return the bank-ledger header row.
+
+    Returns:
+        The labels, in order.
+    """
+    return CONTA.titles
+
+
+def bank_sheet(rows: Sequence[Row]) -> Sheet:
+    """Return the bank sheet. Short rows are padded to the header.
+
+    Returns:
+        The sheet name, header row, and rows.
+    """
+    return CONTA.sheets[0], CONTA.titles, tuple(rows)
+
+
+def cash_sheet(rows: Sequence[Row]) -> Sheet:
+    """Return the withdrawal sheet.
+
+    Returns:
+        The sheet name, header row, and rows.
+    """
+    return LEVANTAMENTO.sheets[0], LEVANTAMENTO.titles, tuple(rows)
+
+
+def card_sheet(rows: Sequence[Row]) -> Sheet:
+    """Return the closed-card sheet.
+
+    Returns:
+        The sheet name, header row, and rows.
+    """
+    return CARTAO.sheets[0], CARTAO.titles, tuple(rows)
+
+
+def cashback_sheet(
+    cetelem: Sequence[Row] = (),
+    curve: Sequence[Row] = (),
+    plutus: Sequence[Row] = (),
+) -> Sheet:
+    """Return the sheet with four programme blocks side by side.
+
+    A Cetelem or Curve row is date, description, amount, cashback. A Plutus row has
+    the amount in the original currency before the amount in euro.
+
+    Returns:
+        The sheet name, the programme names, and the header row with the rows.
+    """
+    names = _spread({0: ("Cetelem",), 6: ("Curve",), 11: ("Plutus",), 20: ("Pluton",)})
+    titles = _spread({
+        0: ("Data", "Descritivo", "Valor", "Cashback", "Ano-Mês"),
+        6: ("Data", "Descritivo", "Valor", "Cashback"),
+        11: ("Data", "Descritivo", "Valor Original", "Valor", "Cashback", "A", "B", "C"),
+        20: ("Resumo", "Total"),
+    })
+    body: list[Row] = [titles]
+    for index in range(max(len(cetelem), len(curve), len(plutus))):
+        blocks: dict[int, Row] = {}
+        for start, rows in ((0, cetelem), (6, curve), (11, plutus)):
+            if index < len(rows):
+                blocks[start] = tuple(rows[index])
+        if index == 0:
+            blocks[20] = ("Acumulado", 1)
+        body.append(_spread(blocks))
+    return CASHBACK_SHEET, names, tuple(body)
+
+
+def joint_sheet(reference: object = 3000) -> Sheet:
+    """Return the settlement sheet with the reference income beside its label.
+
+    Returns:
+        The sheet name, a title row, and the labelled cell.
+    """
+    return JOINT_SHEET, ("Fixture",), (_spread({21: (REFERENCE_LABEL, reference)}),)
+
+
+def scope_sheet(rows: Sequence[Row]) -> Sheet:
+    """Return the scope list.
+
+    Returns:
+        The sheet name, header row, and rows.
+    """
+    return SCOPE_SHEET, SCOPE_TITLES, tuple(rows)
+
+
+class BankCells(TypedDict, total=False):
+    """The bank cells a fixture seldom changes."""
+
+    value: object
+    description: object
+    category: str
+    detail: str | None
+
+
+class CashCells(TypedDict, total=False):
+    """The withdrawal cells a fixture seldom changes."""
+
+    booking: object
+    scope: str
+    category: str | None
+    detail: str | None
+
+
+class CardCells(TypedDict, total=False):
+    """The card cells a fixture seldom changes."""
+
+    description: str
+    category: str | None
+
+
+def bank_row(
+    booking: object = "02-01-2024",
+    amount: object = -10.5,
+    scope: str = "Conjunta",
+    **other: Unpack[BankCells],
+) -> Row:
+    """Build one bank row. The value date is the booking date unless given.
+
+    Returns:
+        The cells.
+    """
+    second = other.get("value")
+    return (
+        booking,
+        booking if second is None else second,
+        other.get("description", "COMPRA LOJA TESTE"),
+        amount,
+        scope,
+        other.get("category", "Despesas Casa"),
+        other.get("detail"),
+        2024,
+        "2024-01",
+    )
+
+
+def cash_row(
+    description: object = "COMPRA LOJA TESTE",
+    amount: object = 10,
+    **other: Unpack[CashCells],
+) -> Row:
+    """Build one withdrawal row.
+
+    Returns:
+        The cells.
+    """
+    return (
+        other.get("booking", "05-01-2024"),
+        description,
+        amount,
+        other.get("scope", "Conjunta"),
+        other.get("category", "Despesas Casa"),
+        other.get("detail"),
+        2024,
+        "2024-01",
+    )
+
+
+def card_row(
+    amount: object = "9.999,99",
+    settled: object = "07-01-2024",
+    **other: Unpack[CardCells],
+) -> Row:
+    """Build one closed-card row.
+
+    Returns:
+        The cells.
+    """
+    description = other.get("description", "COMPRA LOJA TESTE")
+    category = other.get("category", "Despesas Casa")
+    head = ("06-01-2024", "06-01-2024", 1, description, amount, "Conjunta", category)
+    return (*head, None, 2024, "2024-01", settled)
+
+
 def sample_workbook() -> bytes:
     """Return a workbook with one synthetic row in each table.
 
@@ -33,12 +215,16 @@ def sample_workbook() -> bytes:
         The xlsx bytes.
     """
     return render((
-        ("Conta", conta_titles(), _conta_rows()),
-        ("Levantamento", levantamento_titles(), _cash_rows()),
-        ("Cartao", cartao_titles(), (_card(),)),
-        ("Cashback", cashback_titles(), _cashback_rows()),
-        ("Ajuste", adjustment_titles(), _adjustment_rows()),
-        ("Ajuda", ajuda_titles(), _ajuda_rows()),
+        bank_sheet(_conta_rows()),
+        cash_sheet((cash_row(),)),
+        card_sheet((card_row(),)),
+        cashback_sheet(
+            (("08-01-2024", "COMPRA LOJA TESTE", 10.5, 0.32),),
+            (("08-01-2024", "COMPRA LOJA CASA", 4, "0,04"),),
+            (("08-01-2024", "COMPRA LOJA CASA", 9, 8, 0.08),),
+        ),
+        joint_sheet(),
+        scope_sheet((("Conjunta", "01-01-2024"), ("Isolada - A", None))),
     ))
 
 
@@ -48,8 +234,7 @@ def shifted_conta() -> bytes:
     Returns:
         The xlsx bytes.
     """
-    row = _bank("02-01-2024", "02-01-2024", "COMPRA LOJA TESTE", -10.5, "Conjunta")
-    return render((("Conta", conta_titles(), (row,)),), start_column=2)
+    return render((bank_sheet((bank_row(),)),), start_column=2)
 
 
 def scope_edges() -> bytes:
@@ -58,16 +243,15 @@ def scope_edges() -> bytes:
     Returns:
         The xlsx bytes.
     """
-    long_label = "A" * 501
     rows = (
-        (long_label, "01-01-2024"),
+        ("A" * 501, "01-01-2024"),
         ("Conjunta", "01-01-1999"),
         ("Conjunta", "01-01-2024"),
         ("Isolada - A", "02-01-2024"),
         (None, None),
         ("Depois", "03-01-2024"),
     )
-    return render((("Ajuda", ajuda_titles(), rows),))
+    return render((scope_sheet(rows),))
 
 
 def prose_workbook() -> bytes:
@@ -79,112 +263,59 @@ def prose_workbook() -> bytes:
     return render((("Notas", ("Hello",), (("page",),)),))
 
 
-def render(
-    sheets: Sequence[tuple[str, tuple[str, ...], tuple[tuple[object, ...], ...]]],
-    *,
-    start_column: int = 1,
-) -> bytes:
-    """Draw sheets. The first cell marks the file as a fixture.
+def render(sheets: Sequence[Sheet], *, start_column: int = 1) -> bytes:
+    """Draw sheets with the header on the first row. A first sheet marks the fixture.
 
     Returns:
         The xlsx bytes.
     """
     book = Workbook()
-    first = True
+    marker = book.active
+    marker.title = "Fixture"
+    _write(marker, 1, 1, ("SYNTHETIC-FIXTURE",))
     for title, headers, rows in sheets:
-        sheet = book.active if first else book.create_sheet(title)
-        first = False
-        sheet.title = title
-        _write(sheet, 1, 1, ("SYNTHETIC-FIXTURE",))
-        _write(sheet, 2, start_column, headers)
+        sheet = book.create_sheet(title)
+        _write(sheet, 1, start_column, headers)
         for offset, row in enumerate(rows):
-            _write(sheet, 3 + offset, start_column, row)
+            _write(sheet, 2 + offset, start_column, row)
     buffer = BytesIO()
     book.save(buffer)
     return buffer.getvalue()
 
 
-def _conta_rows() -> tuple[tuple[object, ...], ...]:
-    """Return the bank rows, including two skipped cells and a row after the blank.
+def _conta_rows() -> tuple[Row, ...]:
+    """Return the bank rows, including two skipped rows and a blank one.
 
     Returns:
         The rows.
     """
     return (
-        _bank("02-01-2024", "02-01-2024", "COMPRA LOJA TESTE", -10.5, "Conjunta"),
-        _bank(
+        bank_row(detail="Loja"),
+        bank_row(
             datetime(2024, 1, 3),
-            45293,
-            "COMPRA OUTRA LOJA",
             "-1,00",
             "Isolada - A",
+            value=45293,
+            description="COMPRA OUTRA LOJA",
         ),
-        _bank("01-01-1999", "01-01-2024", "COMPRA LOJA TESTE", -1, "Conjunta"),
-        _bank("04-01-2024", "04-01-2024", "COMPRA LOJA TESTE", "nope", "Conjunta"),
-        (None, None, None, None, None, None, None),
-        _bank("05-01-2024", "05-01-2024", "COMPRA DEPOIS", -1, "Conjunta"),
+        bank_row("01-01-1999", -1, value="01-01-2024"),
+        bank_row("04-01-2024", "nope"),
+        (None,) * 9,
+        bank_row("05-01-2024", -1, description="COMPRA DEPOIS"),
     )
 
 
-def _cash_rows() -> tuple[tuple[object, ...], ...]:
-    """Return the cash row.
+def _spread(blocks: dict[int, Row]) -> Row:
+    """Place cells at their columns.
 
     Returns:
-        The rows.
+        One row, blank between the blocks.
     """
-    return (("05-01-2024", "COMPRA LOJA TESTE", 10, "Despesas Casa"),)
-
-
-def _cashback_rows() -> tuple[tuple[object, ...], ...]:
-    """Return the cashback row.
-
-    Returns:
-        The rows.
-    """
-    return (("08-01-2024", "COMPRA LOJA TESTE", -10.5, 0.32, "Cetelem"),)
-
-
-def _adjustment_rows() -> tuple[tuple[object, ...], ...]:
-    """Return the adjustment row.
-
-    Returns:
-        The rows.
-    """
-    return (("Ajuste teste", 5, "09-01-2024"),)
-
-
-def _ajuda_rows() -> tuple[tuple[object, ...], ...]:
-    """Return the scope rows.
-
-    Returns:
-        The rows.
-    """
-    return (("Conjunta", "01-01-2024"), ("Isolada - A", None))
-
-
-def _bank(
-    booking: object,
-    value: object,
-    description: str,
-    amount: object,
-    scope: str,
-) -> tuple[object, ...]:
-    """Build one bank row. A joint row keeps a detail; the other does not.
-
-    Returns:
-        The cells.
-    """
-    detail = "Loja" if scope == "Conjunta" else None
-    return (booking, value, description, amount, scope, "Despesas Casa", detail)
-
-
-def _card() -> tuple[object, ...]:
-    """Build one closed-card row.
-
-    Returns:
-        The cells.
-    """
-    return ("06-01-2024", "COMPRA LOJA TESTE", "1.234,50", "Despesas Casa", "07-01-2024")
+    cells: list[object] = []
+    for start in sorted(blocks):
+        cells.extend([None] * (start - len(cells)))
+        cells.extend(blocks[start])
+    return tuple(cells)
 
 
 def _write(sheet: _Sheet, row: int, start: int, values: Sequence[object]) -> None:

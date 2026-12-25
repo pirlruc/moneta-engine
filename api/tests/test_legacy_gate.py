@@ -17,6 +17,7 @@ from legacy_support import (
 )
 from moneta.migration.dry_run import dry_run
 from moneta_ingest.legacy_workbook import read
+from moneta_ingest.synthetic_legacy import card_row, cash_row
 
 pytest_plugins = ("legacy_support",)
 
@@ -39,8 +40,8 @@ def test_rows_after_the_cutoff_are_counted(session: Session) -> None:
 
 def test_spend_tables_are_part_of_the_category_check(session: Session) -> None:
     """A card category is checked, and a blank cash category is ignored."""
-    cash = (("05-01-2024", "COMPRA LOJA TESTE", 1, None),)
-    card = (("06-01-2024", "COMPRA LOJA TESTE", -1.5, "Despesas Casa", "07-01-2024"),)
+    cash = (cash_row(category=None),)
+    card = (card_row(1.5),)
     book = read(movement_book((line("RARO TESTE"),), cash, card))
     outcome = dry_run(session, book, {}, None)
     assert outcome.code is None

@@ -14,7 +14,7 @@ from moneta_ingest.sniff import entry_names
 
 _MAX_BYTES = 80 * 1024 * 1024
 _MAX_ROWS = 100_000
-_MAX_COLS = 32
+_MAX_COLS = 128
 _ZIP_MEMBERS = 2_000
 _ZIP_UNCOMPRESSED = 200 * 1024 * 1024
 _OPEN_ERRORS = (zipfile.BadZipFile, OSError, ValueError, KeyError, IndexError)
@@ -30,6 +30,7 @@ class _Cell(Protocol):
 class Grid:
     """One sheet of raw cell values."""
 
+    name: str
     rows: tuple[tuple[object, ...], ...]
 
 
@@ -86,11 +87,13 @@ def _xlsx(data: bytes) -> tuple[Grid, ...]:
         ParseError: The workbook cannot be opened.
     """
     try:
-        book = openpyxl.load_workbook(BytesIO(data), read_only=True, data_only=False)
+        book = openpyxl.load_workbook(BytesIO(data), read_only=True, data_only=True)
     except _OPEN_ERRORS:
         raise ParseError("layout_unrecognized") from None
     try:
-        return tuple(_sheet(sheet.iter_rows(values_only=True)) for sheet in book.worksheets)
+        return tuple(
+            _sheet(sheet.title, sheet.iter_rows(values_only=True)) for sheet in book.worksheets
+        )
     finally:
         book.close()
 
@@ -128,7 +131,7 @@ def _xlsb_grids(book: pyxlsb.Workbook) -> tuple[Grid, ...]:
         for name in book.sheets:
             sheet = book.get_sheet(name)
             try:
-                grids.append(_sheet(_values(sheet.rows())))
+                grids.append(_sheet(name, _values(sheet.rows())))
             finally:
                 sheet.close()
     except _OPEN_ERRORS:
@@ -146,7 +149,7 @@ def _values(rows: Iterator[Sequence[_Cell]]) -> Iterator[tuple[object, ...]]:
         yield tuple(cell.v for cell in row[:_MAX_COLS])
 
 
-def _sheet(rows: Iterator[tuple[object, ...]]) -> Grid:
+def _sheet(name: str, rows: Iterator[tuple[object, ...]]) -> Grid:
     """Copy a sheet, stopping if it is taller than the cap.
 
     Returns:
@@ -160,4 +163,4 @@ def _sheet(rows: Iterator[tuple[object, ...]]) -> Grid:
         if index >= _MAX_ROWS:
             raise ParseError("too_large")
         copied.append(tuple(row[:_MAX_COLS]))
-    return Grid(tuple(copied))
+    return Grid(name, tuple(copied))

@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 from legacy_support import conta_book, curated_rows, dated_book, line, member, names, share_count
 from moneta.migration.dry_run import dry_run
 from moneta.models import Scope, ScopeShare
-from moneta_ingest.legacy_workbook import adjustment_titles, read
-from moneta_ingest.synthetic_legacy import render, sample_workbook
+from moneta_ingest.legacy_workbook import read
+from moneta_ingest.synthetic_legacy import cashback_sheet, render, sample_workbook
 
 pytest_plugins = ("legacy_support",)
 
@@ -57,8 +57,9 @@ def test_a_blank_detail_writes_scopes_and_no_label(session: Session) -> None:
 
 
 def test_a_workbook_without_scopes_writes_nothing(session: Session) -> None:
-    """An adjustment table has no scopes and no labels."""
-    payload = render((("Ajuste", adjustment_titles(), (("Ajuste teste", 5, "09-01-2024"),)),))
-    outcome = dry_run(session, read(payload), {}, None)
+    """A cashback sheet has no scopes and no labels."""
+    block = (("08-01-2024", "COMPRA LOJA TESTE", 1, 0.03),)
+    sheet = cashback_sheet(block, block, (("08-01-2024", "COMPRA LOJA TESTE", 1, 1, 0.03),))
+    outcome = dry_run(session, read(render((sheet,))), {}, None)
     assert outcome.scopes == 0
     assert outcome.labels == 0

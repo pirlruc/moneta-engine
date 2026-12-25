@@ -80,22 +80,25 @@ def category_names(book: LegacyWorkbook) -> tuple[str, ...]:
         The names, once each, in order.
     """
     names = [row.category for row in book.conta]
-    names.extend(
-        row.category
-        for row in book.levantamento
-        if row.category and not _account_route(row.category)
-    )
-    names.extend(row.category for row in book.cartao if row.category)
+    names.extend(row.category for row in (*book.levantamento, *book.cartao) if row.category)
     return tuple(sorted(set(names)))
 
 
-def _account_route(name: str) -> bool:
-    """Return whether a cash category names an account rather than a taxonomy entry.
+def detail_pairs(book: LegacyWorkbook) -> tuple[tuple[str, str], ...]:
+    """Return category and detail pairs that have a detail.
+
+    A withdrawal row without a category is a withdrawal.
 
     Returns:
-        True for a Cetelem or Plutus routing label.
+        The pairs.
     """
-    return name.startswith("Cetelem -") or name.startswith("Plutus -")
+    bank = tuple((row.category, row.detail) for row in book.conta if row.detail)
+    spent = tuple(
+        (row.category or "Despesas Levantamento", row.detail)
+        for row in (*book.levantamento, *book.cartao)
+        if row.detail
+    )
+    return bank + spent
 
 
 def missing_categories(known: set[str], found: Sequence[str]) -> tuple[str, ...]:
@@ -108,12 +111,13 @@ def missing_categories(known: set[str], found: Sequence[str]) -> tuple[str, ...]
 
 
 def scope_labels(book: LegacyWorkbook) -> tuple[str, ...]:
-    """Return the scope labels named by the ledger and the scope sheet.
+    """Return the scope labels named by the movement tables and the scope sheet.
 
     Returns:
         The labels, once each, in order.
     """
     labels = {row.scope for row in book.conta}
+    labels.update(row.scope for row in (*book.levantamento, *book.cartao))
     labels.update(book.scopes)
     return tuple(sorted(labels))
 

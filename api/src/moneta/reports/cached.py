@@ -8,9 +8,8 @@ from moneta.reports.columns import Slice, month_of
 from moneta.reports.joint import joint_months
 from moneta.reports.kinds import column_code
 from moneta_contracts.fold import fold_label
-from moneta_contracts.legacy import LegacyAnomaly
 from moneta_ingest.legacy_grid import Grid
-from moneta_ingest.legacy_rows import read_day, read_money
+from moneta_ingest.legacy_rows import as_day, as_money
 
 _MONTHS = frozenset({"ano-mes", "mes", "data"})
 
@@ -201,10 +200,10 @@ def _month(row: tuple[object, ...], index: int) -> date | None:
     named = _year_month(value)
     if named is not None:
         return named
-    parsed = read_day(value, "cached", 1)
-    if isinstance(parsed, date):
-        return month_of(parsed)
-    return None
+    parsed = as_day(value)
+    if parsed is None or not 2000 <= parsed.year <= 2100:
+        return None
+    return month_of(parsed)
 
 
 def _year_month(value: object) -> date | None:
@@ -233,10 +232,4 @@ def _amount(row: tuple[object, ...], index: int) -> int | None:
     """
     if index >= len(row):
         return None
-    value = row[index]
-    if value is None or value == "":
-        return None
-    parsed = read_money(value, "cached", 1)
-    if isinstance(parsed, LegacyAnomaly):
-        return None
-    return parsed
+    return as_money(row[index])
