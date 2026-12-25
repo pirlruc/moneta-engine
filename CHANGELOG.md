@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A NUL character in a text field returned 500. It returns 422 `invalid_body`.
 - A sign-out while another request of the same session ran could answer 500.
 - Every upload to the published image failed with 500. The parser process runs the entry script again, and that started a second server.
+- The bank export could not be imported: a line with no foreign amount holds dashes, which were read as a bad amount.
+- Card statements could not be imported. The reader now follows the layout of the real statement: it takes the sign of each amount from the running balance, and refuses a file whose debt or cashback total does not match its rows.
 - A statement whose parsed result is larger than 64 KiB, about 300 lines, was reported as a timeout.
 
 ### Changed

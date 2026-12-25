@@ -654,6 +654,19 @@ milestones:
               - sh scripts/check-ci-local.sh
             guardrail_refs:
               - PY-TEST-002
+          - id: ME-010-T8
+            status: open
+            title: Read the statement and workbook layouts of the household
+            instructions:
+              files:
+                - ingest/src/moneta_ingest
+                - api/src/moneta/migration
+            verification:
+              - sh scripts/check-ci-local.sh
+              - Every synthetic fixture keeps the traps of the real layout
+              - The owner of the files runs the readers on them and reports counts and codes only
+            guardrail_refs:
+              - PY-TEST-002
       - id: ME-011
         status: open
         title: Complete the published contract

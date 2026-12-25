@@ -11,9 +11,9 @@ from moneta_ingest.synthetic_pdf import blank_statement, locked_statement, sampl
 def test_inspect_lists_pages_and_words() -> None:
     """The report names the page count and the synthetic marker."""
     report = format_inspect(sample_statement())
-    assert report.startswith("pages: 1\n")
+    assert report.startswith("pages: 2\n")
     assert "SYNTHETIC-FIXTURE" in report
-    assert "CETELEM" in report
+    assert "Cashback" in report
 
 
 def test_inspect_of_a_blank_page_reports_no_words() -> None:
