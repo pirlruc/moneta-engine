@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from sqlalchemy import func, select
@@ -13,7 +14,16 @@ from moneta.auth.passwords import hash_password
 from moneta.cli import main
 from moneta.migration.apply import apply_book, claim
 from moneta.migration.dry_run import dry_run
-from moneta.models import Allocation, AllocationTag, AppUser, Job, LegacyOverlap, Tag, Txn
+from moneta.models import (
+    Account,
+    Allocation,
+    AllocationTag,
+    AppUser,
+    Job,
+    LegacyOverlap,
+    Tag,
+    Txn,
+)
 from moneta_ingest.legacy_workbook import read
 
 pytest_plugins = ("legacy_support",)
@@ -153,9 +163,9 @@ def test_a_cleared_mapping_registers_without_a_subcategory(session: Session) -> 
     assert part.subcategory_id is None
 
 
-def test_claim_removes_the_subset_that_sums(session: Session, tmp_path: Path) -> None:
-    """Two staged rows that sum to the line are removed and the other stays."""
-    _user(session)
+def test_claim_marks_the_subset_that_sums(session: Session, tmp_path: Path) -> None:
+    """Two staged rows that sum to the line are claimed by it and the other stays free."""
+    user = _user(session)
     rows = (
         _Row("Loja", value="04-01-2024").cells(),
         _Row("Loja", value="04-01-2024").cells(),
@@ -165,17 +175,50 @@ def test_claim_removes_the_subset_that_sums(session: Session, tmp_path: Path) ->
     path.write_bytes(conta_book(rows))
     argv = ("migrate-legacy", str(path), "--cutoff", "2024-01-03", "--apply", "--user", _USER)
     main(argv, session, _CLOCK)
-    matched = claim(session, date(2024, 1, 4), "COMPRA LOJA TESTE", -300)
-    missed = claim(session, date(2024, 1, 4), "COMPRA LOJA TESTE", -1)
+    paid = _registered(session, user)
+    matched = claim(session, date(2024, 1, 4), "COMPRA LOJA TESTE", -300, paid)
+    missed = claim(session, date(2024, 1, 4), "COMPRA LOJA TESTE", -1, paid)
     left = session.scalar(
         select(func.count())
         .select_from(LegacyOverlap)
-        .where(LegacyOverlap.description_norm == "COMPRA LOJA TESTE")
+        .where(
+            LegacyOverlap.description_norm == "COMPRA LOJA TESTE",
+            LegacyOverlap.claimed_txn_id.is_(None),
+        )
     )
     assert matched is not None
     assert len(matched) == 2
     assert missed is None
     assert left == 1
+
+
+def _registered(db: Session, user: AppUser) -> UUID:
+    """Register one line that can hold a claim.
+
+    Returns:
+        Its id.
+    """
+    account = Account(name="Conta", kind="checking", institution="Banco", currency="EUR")
+    db.add(account)
+    db.flush()
+    paid = Txn(
+        account_id=account.id,
+        booking_date=date(2024, 1, 4),
+        value_date=date(2024, 1, 4),
+        description_raw="COMPRA LOJA TESTE",
+        description_norm="COMPRA LOJA TESTE",
+        merchant_key="LOJA TESTE",
+        txn_type="purchase",
+        amount_minor=-300,
+        currency="EUR",
+        fingerprint=b"\x03" * 32,
+        occurrence=0,
+        confirmed_by=user.id,
+        confirmed_at=_CLOCK,
+    )
+    db.add(paid)
+    db.flush()
+    return paid.id
 
 
 def test_apply_without_a_user_writes_nothing(

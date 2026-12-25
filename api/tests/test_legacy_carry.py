@@ -102,10 +102,10 @@ def test_an_unknown_label_carries_nothing(session: Session) -> None:
     _clear(session)
 
 
-def test_confirming_a_match_clears_the_staged_rows(
+def test_confirming_a_match_claims_the_staged_rows(
     account: tuple[TestClient, str],
 ) -> None:
-    """The inbox shows the staged split, and confirming it removes those rows."""
+    """The inbox shows the staged split, and confirming it claims those rows."""
     norm = description_norm("COMPRA LOJA TESTE")
     _seed(norm)
     with _household(account) as (client, _name, account_id):
@@ -203,7 +203,7 @@ def _seed(norm: str) -> None:
 
 
 def _left(norm: str) -> int:
-    """Return how many staged rows still use this description.
+    """Return how many staged rows of this description are still free to claim.
 
     Returns:
         The count.
@@ -212,7 +212,10 @@ def _left(norm: str) -> int:
         found = db.scalar(
             select(func.count())
             .select_from(LegacyOverlap)
-            .where(LegacyOverlap.description_norm == norm)
+            .where(
+                LegacyOverlap.description_norm == norm,
+                LegacyOverlap.claimed_txn_id.is_(None),
+            )
         )
     return 0 if found is None else int(found)
 
