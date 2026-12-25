@@ -18,9 +18,11 @@ _WINDOW = 5
 def propose_settlements(
     lines: Sequence[LinkLine],
     statements: Sequence[StatementView],
-    merchant_key: str,
+    settlement_merchants: frozenset[str],
 ) -> list[SettlementProposal]:
     """Match card-settlement debits to statements. Each statement is used once.
+
+    A statement that names a card explains only the debit of that card.
 
     Returns:
         One proposal per matching debit, earliest first.
@@ -28,33 +30,33 @@ def propose_settlements(
     rows = list(enumerate(lines))
     taken: set[str] = set()
     found: list[SettlementProposal] = []
-    for _index, line in _debits(rows, merchant_key):
+    for _index, line in _debits(rows, settlement_merchants):
         found.append(_one(line, statements, taken))
     return found
 
 
 def _debits(
     rows: Sequence[tuple[int, LinkLine]],
-    merchant_key: str,
+    merchants: frozenset[str],
 ) -> list[tuple[int, LinkLine]]:
     """Return settlement debits, earliest first.
 
     Returns:
         The matching rows.
     """
-    chosen = [(index, line) for index, line in rows if _is_settlement(line, merchant_key)]
+    chosen = [(index, line) for index, line in rows if _is_settlement(line, merchants)]
     return sorted(chosen, key=lambda item: (item[1].value_date, item[0]))
 
 
-def _is_settlement(line: LinkLine, merchant_key: str) -> bool:
-    """Return whether a line is the card account's settlement debit.
+def _is_settlement(line: LinkLine, merchants: frozenset[str]) -> bool:
+    """Return whether a line is a card account's settlement debit.
 
     Returns:
-        True for a direct debit with that merchant key.
+        True for a direct debit with one of those merchant keys.
     """
     if line.txn_type is not TxnType.DIRECT_DEBIT:
         return False
-    return line.key.merchant_key == merchant_key
+    return line.key.merchant_key in merchants
 
 
 def _one(
@@ -82,12 +84,14 @@ def _one(
 
 
 def _open(item: StatementView, line: LinkLine, taken: set[str]) -> bool:
-    """Return whether a statement is unused and due near the debit.
+    """Return whether a statement is unused, of this card, and due near the debit.
 
     Returns:
         True when the statement can still explain the debit.
     """
     if item.statement_id in taken:
+        return False
+    if item.merchant_key not in (None, line.key.merchant_key):
         return False
     return near(item.due_date, line.value_date, _WINDOW)
 

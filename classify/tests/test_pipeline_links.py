@@ -12,7 +12,7 @@ from moneta_contracts.enums import TxnType
 def test_a_card_debit_uses_the_settlement_category() -> None:
     """A matching statement makes the debit a card settlement."""
     debit = staged("pay", "CARD TESTE", "DD CARD TESTE", TxnType.DIRECT_DEBIT, -5000)
-    proposal = _one((debit,), LinkContext((statement(),), "CARD TESTE", {}))
+    proposal = _one((debit,), LinkContext((statement(),), frozenset({"CARD TESTE"}), {}))
     assert proposal.source == "linker"
     assert proposal.parts[0].category_code == "cartao_credito"
     _expect(proposal, "card_settlement")
@@ -23,7 +23,9 @@ def test_a_refund_inherits_the_purchase_split() -> None:
     purchase = staged("buy", "LOJA TESTE", "COMPRA LOJA TESTE", TxnType.PURCHASE, -5000)
     refund = staged("back", "LOJA TESTE", "DEVOLUCAO LOJA TESTE", TxnType.REFUND, 2000)
     parent = ParentPart("joint", "casa", -5000, Decimal("0.910"))
-    found = _many((purchase, refund), LinkContext((), "CARD TESTE", {"buy": (parent,)}))
+    found = _many(
+        (purchase, refund), LinkContext((), frozenset({"CARD TESTE"}), {"buy": (parent,)})
+    )
     assert found["back"].source == "linker"
     assert found["back"].parts[0].category_code == "casa"
     assert found["back"].parts[0].amount_minor == 2000
@@ -35,7 +37,7 @@ def test_a_conversion_fee_inherits_the_purchase() -> None:
     purchase = foreign("buy", "LOJA TESTE", "COMPRA LOJA TESTE", -10000)
     fee = staged("fee", "", "TAXA DE CONVERSAO", TxnType.FX_FEE, -100)
     parent = ParentPart("joint", "casa", -10000, Decimal("0.910"))
-    found = _many((purchase, fee), LinkContext((), "CARD TESTE", {"buy": (parent,)}))
+    found = _many((purchase, fee), LinkContext((), frozenset({"CARD TESTE"}), {"buy": (parent,)}))
     assert found["fee"].source == "linker"
     assert found["fee"].parts[0].amount_minor == -100
     assert found["buy"].source == "fallback"
@@ -44,7 +46,7 @@ def test_a_conversion_fee_inherits_the_purchase() -> None:
 def test_a_frequent_subcategory_is_kept() -> None:
     """Head B's category|subcategory label is split back into the two codes."""
     line = staged("imi", "LOJA IMI", "COMPRA LOJA IMI TESTE")
-    data = plain((line,), LinkContext((), "CARD TESTE", {}), model=True)
+    data = plain((line,), LinkContext((), frozenset({"CARD TESTE"}), {}), model=True)
     proposal = classify_batch(data, explain=True)[0]
     assert proposal.source == "model"
     assert proposal.parts[0].category_code == "casa"
