@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
+from moneta.jobs.lease import hold
 from moneta.ledger.outcome import Outcome
 from moneta.ledger.parts import prepared, store
 from moneta.models import Allocation, AuditLog, Job, ReclassifyItem, ReclassifyRun, Txn, TxnLink
@@ -13,10 +14,14 @@ from moneta.reading import uuid_of
 from moneta.runs.parts import draft_of, parts_of
 
 _KIND = "apply_reclassify_run"
+_CHUNK = 500
 
 
 def perform(db: DbSession, job: Job, now: datetime) -> None:
     """Replace the allocations of the accepted lines.
+
+    A claimed job commits every 500 lines and checks its claim before each part, so a long
+    apply holds its locks for a short time. Only the last part sets the run applied.
 
     Raises:
         ValueError: The payload or the stored parts cannot be applied.
@@ -29,27 +34,33 @@ def perform(db: DbSession, job: Job, now: datetime) -> None:
     run = db.get(ReclassifyRun, run_id)
     if run is None:
         raise ValueError(job.kind)
-    selected = _ids(job.payload.get("txn_ids"))
-    _write_selected(db, run, selected, _user(job.payload, run), now)
+    _write_selected(db, job, run, now)
     run.status = "applied"
     run.applied_at = now
 
 
-def _write_selected(
-    db: DbSession,
-    run: ReclassifyRun,
-    selected: set[UUID],
-    user_id: UUID,
-    now: datetime,
-) -> None:
-    """Write each selected line that is not already applied."""
+def _write_selected(db: DbSession, job: Job, run: ReclassifyRun, now: datetime) -> None:
+    """Write each selected line that is not already applied, in parts."""
+    selected = _ids(job.payload.get("txn_ids"))
+    user_id = _user(job.payload, run)
     stmt = select(ReclassifyItem).where(
         ReclassifyItem.run_id == run.id,
         ReclassifyItem.applied.is_(False),
     )
-    for item in db.scalars(stmt):
-        if item.txn_id in selected:
-            _write(db, run, item, user_id, now)
+    items = [item for item in db.scalars(stmt) if item.txn_id in selected]
+    for index, item in enumerate(items):
+        if index % _CHUNK == 0:
+            _next_part(db, job, index)
+        _write(db, run, item, user_id, now)
+
+
+def _next_part(db: DbSession, job: Job, written: int) -> None:
+    """Commit the finished part of a claimed job, and check the claim for the next one."""
+    if job.claim_token is None:
+        return
+    if written:
+        db.commit()
+    hold(db, job)
 
 
 def _write(

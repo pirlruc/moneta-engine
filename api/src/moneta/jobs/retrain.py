@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from moneta.jobs.memory import remember
+from moneta.jobs.memory import loaded, refuse, refused, remember
 from moneta.models import Allocation, Category, ModelRun, Scope, Subcategory, Txn
 from moneta_classify.evaluate import evaluate_samples, metrics_document
 from moneta_classify.features import Sample, SampleLabel, SampleText
@@ -30,16 +30,24 @@ class _Stored:
 
 
 def retrain(db: DbSession, now: datetime) -> None:
-    """Train from the ledger. A ledger that cannot be split stores no active model."""
+    """Train from the ledger. A ledger that cannot be split stores no active model.
+
+    The session is committed after the read, so no transaction is open while the model is fitted.
+    A version that this process already holds, or already failed to fit, is not fitted again.
+    """
     rows = _rows(db)
     if not rows:
         return
     samples = [_sample(txn, part, scope, category, sub) for txn, part, scope, category, sub in rows]
-    version = _version([part.id for _txn, part, _scope, _category, _sub in rows])
+    version = _version(rows)
+    if _settled(db, version):
+        return
+    db.commit()
     try:
         metrics = evaluate_samples(samples, (), samples[0].label.scope_code)
         fitted = train_model(samples)
     except ValueError:
+        refuse(version)
         skipped = _Stored(version, len(samples), {"skipped": "time_split"}, {}, False)
         _save(db, now, skipped)
         return
@@ -103,14 +111,34 @@ def _weight(part: int, total: int) -> Decimal:
     return (Decimal(abs(part)) / Decimal(abs(total))).quantize(Decimal("0.0001"))
 
 
-def _version(ids: list[object]) -> str:
-    """Hash the training ids and the code version.
+def _version(rows: list[_Row]) -> str:
+    """Hash what the model learns from each part, and the code version.
 
     Returns:
-        The version string.
+        The version string. A label or an amount that changes in place changes it.
     """
-    body = ",".join(sorted(str(item) for item in ids)) + f"|{_CODE}"
+    parts = sorted(
+        f"{part.id}:{scope}:{category}:{sub or ''}:{part.amount_minor}"
+        for _txn, part, scope, category, sub in rows
+    )
+    body = ",".join(parts) + f"|{_CODE}"
     return hashlib.sha256(body.encode()).hexdigest()
+
+
+def _settled(db: DbSession, version: str) -> bool:
+    """Make a held version active again, or leave a failed one alone.
+
+    Returns:
+        False when the version has to be fitted: it is new, or its run was rolled back.
+    """
+    if not loaded(version) and not refused(version):
+        return False
+    found = db.scalars(select(ModelRun).where(ModelRun.version == version)).first()
+    if found is None:
+        return False
+    if loaded(version):
+        _activate(db, found)
+    return True
 
 
 def _save(db: DbSession, now: datetime, stored: _Stored) -> None:
