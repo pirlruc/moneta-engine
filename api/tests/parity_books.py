@@ -11,8 +11,7 @@ from typing import Protocol
 import openpyxl
 from openpyxl import Workbook
 
-from moneta_ingest.legacy_workbook import conta_titles
-from moneta_ingest.synthetic_legacy import render
+from moneta_ingest.synthetic_legacy import bank_sheet, render
 
 _HEADERS = ("Ano-Mês", "Casa", "Saúde", "Total", "Notas")
 
@@ -34,7 +33,7 @@ def workbook(cached: tuple[object, ...], *, bad: bool = False) -> bytes:
     Returns:
         The xlsx bytes.
     """
-    raw = render((("Conta", conta_titles(), (_house(), _health())),))
+    raw = render((bank_sheet((_house(), _health())),))
     book = openpyxl.load_workbook(BytesIO(raw))
     _grid(book, cached, bad=bad)
     buffer = BytesIO()

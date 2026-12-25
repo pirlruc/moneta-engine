@@ -30,23 +30,22 @@ def test_serial_dates_and_grouped_amounts_round_trip() -> None:
     assert second.detail is None
 
 
-def test_a_blank_row_ends_the_table() -> None:
-    """A row after the first blank cell is not imported."""
+def test_an_empty_row_does_not_end_the_table() -> None:
+    """A row after an empty one is still imported."""
     descriptions = [row.description for row in read(sample_workbook()).conta]
-    assert descriptions == ["COMPRA LOJA TESTE", "COMPRA OUTRA LOJA"]
-    assert "COMPRA DEPOIS" not in descriptions
+    assert descriptions == ["COMPRA LOJA TESTE", "COMPRA OUTRA LOJA", "COMPRA DEPOIS"]
 
 
 def test_other_tables_round_trip() -> None:
-    """Cash, card, cashback, and adjustment rows keep their columns."""
+    """Cash, card, cashback, and reference rows keep their columns."""
     book = read(sample_workbook())
     assert book.levantamento[0].amount_minor == 1000
-    assert book.cartao[0].amount_minor == 123450
+    assert book.cartao[0].amount_minor == 999999
     assert book.cartao[0].settlement_date == date(2024, 1, 7)
     assert book.cashback[0].cashback_minor == 32
     assert book.cashback[0].programme == "Cetelem"
-    assert book.adjustments[0].label == "Ajuste teste"
-    assert book.adjustments[0].booking_date == date(2024, 1, 9)
+    assert book.adjustments[0].label == "Ordenado Mensal Conjunto"
+    assert book.adjustments[0].booking_date is None
 
 
 def test_scopes_and_the_start_date_round_trip() -> None:

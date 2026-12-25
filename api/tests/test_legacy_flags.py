@@ -8,10 +8,13 @@ from moneta.migration.command import _args, _refuse
 from moneta.migration.dry_run import Outcome
 
 
-def test_a_refusal_without_names_prints_nothing(capsys: pytest.CaptureFixture[str]) -> None:
-    """A refusal with no names prints no line."""
-    _refuse(Outcome(0, 0, 0, 0, "unknown_category", ()))
-    assert capsys.readouterr().err == ""
+def test_a_refusal_prints_names_only_when_asked(capsys: pytest.CaptureFixture[str]) -> None:
+    """The names are workbook text, so the count stands alone by default."""
+    refused = Outcome(0, 0, 0, 0, "unknown_category", ("Despesas Fantasma",))
+    _refuse(refused, False)
+    assert capsys.readouterr().err == "unknown_category 1\n"
+    _refuse(refused, True)
+    assert "unknown_category Despesas Fantasma" in capsys.readouterr().err
 
 
 def test_cutoff_and_member_flags_are_parsed() -> None:

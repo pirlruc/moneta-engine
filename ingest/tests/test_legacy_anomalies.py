@@ -11,15 +11,20 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from moneta_ingest.errors import ParseError
-from moneta_ingest.legacy_workbook import conta_titles, read
-from moneta_ingest.synthetic_legacy import prose_workbook, sample_workbook, shifted_conta
+from moneta_ingest.legacy_workbook import read
+from moneta_ingest.synthetic_legacy import (
+    conta_titles,
+    prose_workbook,
+    sample_workbook,
+    shifted_conta,
+)
 
 
 def test_bad_cells_become_anomalies_without_their_text() -> None:
     """A year outside the range and a bad amount are skipped."""
     anomalies = read(sample_workbook()).anomalies
-    assert [item.code for item in anomalies] == ["bad_date", "bad_amount"]
-    assert all(item.table == "conta" for item in anomalies)
+    found = [(item.code, item.column) for item in anomalies if item.table == "tbConta"]
+    assert found == [("bad_date", "Data Movimento"), ("bad_amount", "Montante")]
     assert "1999" not in str(anomalies)
     assert "nope" not in str(anomalies)
 
@@ -198,6 +203,7 @@ class _Sheet:
             "Conjunta",
             "Despesas Casa",
             "Loja",
+            2024,
         )
         return [[_Value(value) for value in header], [_Value(value) for value in purchase]]
 

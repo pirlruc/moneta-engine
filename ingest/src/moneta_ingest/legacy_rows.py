@@ -1,186 +1,204 @@
-"""Turn a header-aligned cell tuple into one legacy row."""
+"""Turn the cells of one legacy row into a typed row, or into a code and a column name."""
 
+from dataclasses import dataclass, field
 from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 
 from moneta_contracts.legacy import (
-    LegacyAdjustment,
     LegacyAnomaly,
-    LegacyCashbackRow,
     LegacyContaRow,
     LegacySpendRow,
 )
-from moneta_ingest.amounts import minor_from_number, parse_minor
+from moneta_ingest.amounts import parse_minor
 from moneta_ingest.days import parse_day, serial_day
 
 _DAY = "%d-%m-%Y"
 _TEXT = 500
+_LABEL = 80
+# A sum in a sheet can carry this much binary noise, in cents.
+_NOISE = Decimal("0.000001")
 
 
-def read_day(value: object, table: str, row: int) -> date | LegacyAnomaly:
-    """Read a legacy date cell.
+class Skip(Exception):
+    """A cell cannot be read. The anomaly holds the code and the column."""
+
+    def __init__(self, anomaly: LegacyAnomaly) -> None:
+        super().__init__(anomaly.code)
+        self.anomaly = anomaly
+
+
+@dataclass(frozen=True)
+class Cells:
+    """The cells of one row, the table they stand in, and the header labels.
+
+    `notes` holds readings the person should know of. They count when the row is kept.
+    """
+
+    table: str
+    row: int
+    values: tuple[object, ...]
+    titles: tuple[str, ...]
+    notes: list[LegacyAnomaly] = field(default_factory=list)
+
+    def refusal(self, code: str, index: int) -> LegacyAnomaly:
+        """Name the refusal of one cell.
+
+        Returns:
+            The anomaly.
+        """
+        return LegacyAnomaly(table=self.table, row=self.row, code=code, column=self.titles[index])
+
+    def value(self, index: int) -> object:
+        """Return one cell, or None past the end of the row.
+
+        Returns:
+            The cell.
+        """
+        return self.values[index] if index < len(self.values) else None
+
+    def day(self, index: int) -> date:
+        """Read a day.
+
+        Returns:
+            The day.
+
+        Raises:
+            Skip: The cell is not a day in range.
+        """
+        found = as_day(self.value(index))
+        if found is None or not 2000 <= found.year <= 2100:
+            raise Skip(self.refusal("bad_date", index))
+        return found
+
+    def optional_day(self, index: int) -> date | None:
+        """Read a day that may be blank.
+
+        Returns:
+            The day, or None.
+        """
+        if blank(self.value(index)):
+            return None
+        return self.day(index)
+
+    def money(self, index: int) -> int:
+        """Read a number or a PT-formatted amount. A longer fraction is rounded and noted.
+
+        Returns:
+            Minor units.
+
+        Raises:
+            Skip: The cell is not an amount.
+        """
+        found = as_money(self.value(index))
+        if found is not None:
+            return found
+        cents = exact_cents(self.value(index))
+        if cents is None:
+            raise Skip(self.refusal("bad_amount", index))
+        self.note("rounded_amount", index)
+        return rounded(cents)
+
+    def note(self, code: str, index: int) -> None:
+        """Keep a reading of one cell that changed what it says."""
+        self.notes.append(self.refusal(code, index))
+
+    def text(self, index: int, limit: int = _LABEL) -> str:
+        """Read a text cell that must be present.
+
+        Returns:
+            The text.
+
+        Raises:
+            Skip: The cell is empty or too long.
+        """
+        found = self.optional_text(index, limit)
+        if found is None:
+            raise Skip(self.refusal("incomplete", index))
+        return found
+
+    def optional_text(self, index: int, limit: int = _LABEL) -> str | None:
+        """Read a text cell that may be empty.
+
+        Returns:
+            The text, or None.
+
+        Raises:
+            Skip: The text is too long.
+        """
+        found = chars(self.value(index))
+        if len(found) > limit:
+            raise Skip(self.refusal("incomplete", index))
+        return found or None
+
+    def description(self, index: int) -> str:
+        """Read a description. A few are typed as numbers.
+
+        Returns:
+            The text.
+        """
+        value = self.value(index)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return _digits(value)
+        return self.text(index, _TEXT)
+
+
+def conta_row(cells: Cells) -> LegacyContaRow:
+    """Build one bank row. Scope, category, and label are read by position.
 
     Returns:
-        The day, or an anomaly when the cell is not a day in range.
+        The row.
     """
-    parsed = _as_day(value)
-    if parsed is None or not 2000 <= parsed.year <= 2100:
-        return LegacyAnomaly(table=table, row=row, code="bad_date")
-    return parsed
+    return LegacyContaRow(
+        row_no=cells.row,
+        booking_date=cells.day(0),
+        value_date=cells.day(1),
+        description=cells.description(2),
+        amount_minor=cells.money(3),
+        scope=cells.text(4),
+        category=cells.text(5),
+        detail=cells.optional_text(6),
+    )
 
 
-def read_money(value: object, table: str, row: int) -> int | LegacyAnomaly:
-    """Read a float or a PT-formatted amount.
+def levantamento_row(cells: Cells) -> LegacySpendRow:
+    """Build one withdrawal row. Spending is positive, and money back is negative.
 
     Returns:
-        Minor units, or an anomaly when the cell is not an amount.
+        The row.
     """
-    if isinstance(value, str):
-        return _text_money(value, table, row)
-    try:
-        return minor_from_number(value)
-    except ValueError:
-        return LegacyAnomaly(table=table, row=row, code="bad_amount")
-
-
-def required_text(value: object, table: str, row: int) -> str | LegacyAnomaly:
-    """Read a text cell that must be present.
-
-    Returns:
-        The text, or an anomaly when it is empty or too long.
-    """
-    text = _chars(value)
-    if text == "" or len(text) > _TEXT:
-        return LegacyAnomaly(table=table, row=row, code="incomplete")
-    return text
-
-
-def optional_text(value: object, table: str, row: int) -> str | None | LegacyAnomaly:
-    """Read a text cell that may be empty.
-
-    Returns:
-        The text, None when empty, or an anomaly when it is too long.
-    """
-    text = _chars(value)
-    if text == "":
-        return None
-    if len(text) > _TEXT:
-        return LegacyAnomaly(table=table, row=row, code="incomplete")
-    return text
-
-
-def conta_row(cells: tuple[object, ...], row: int) -> LegacyContaRow | LegacyAnomaly:
-    """Build one bank-ledger row.
-
-    Returns:
-        The row, or the first anomaly.
-    """
-    try:
-        return LegacyContaRow(
-            row_no=row,
-            booking_date=_take_day(read_day(cells[0], "conta", row)),
-            value_date=_take_day(read_day(cells[1], "conta", row)),
-            description=_take_text(required_text(cells[2], "conta", row)),
-            amount_minor=_take_money(read_money(cells[3], "conta", row)),
-            scope=_take_text(required_text(cells[4], "conta", row)),
-            category=_take_text(required_text(cells[5], "conta", row)),
-            detail=_take_optional(optional_text(cells[6], "conta", row)),
-        )
-    except _Skip as skipped:
-        return skipped.anomaly
-
-
-def spend_row(
-    cells: tuple[object, ...],
-    row: int,
-    table: str,
-    *,
-    with_settlement: bool,
-) -> LegacySpendRow | LegacyAnomaly:
-    """Build one cash or card row.
-
-    Returns:
-        The row, or the first anomaly.
-    """
-    booking = read_day(cells[0], table, row)
-    if isinstance(booking, LegacyAnomaly):
-        return booking
-    description = required_text(cells[1], table, row)
-    if isinstance(description, LegacyAnomaly):
-        return description
-    amount = read_money(cells[2], table, row)
-    if isinstance(amount, LegacyAnomaly):
-        return amount
-    category, settlement = _spend_extra(cells, row, table, with_settlement=with_settlement)
-    if isinstance(category, LegacyAnomaly):
-        return category
-    if isinstance(settlement, LegacyAnomaly):
-        return settlement
     return LegacySpendRow(
-        row_no=row,
-        booking_date=booking,
-        description=description,
-        amount_minor=amount,
-        category=category,
-        settlement_date=settlement,
+        row_no=cells.row,
+        booking_date=cells.day(0),
+        value_date=cells.day(0),
+        description=cells.description(1),
+        amount_minor=cells.money(2),
+        scope=_scope(cells, 3),
+        category=cells.text(4),
+        detail=cells.optional_text(5),
     )
 
 
-def cashback_row(cells: tuple[object, ...], row: int) -> LegacyCashbackRow | LegacyAnomaly:
-    """Build one cashback line.
+def cartao_row(cells: Cells) -> LegacySpendRow:
+    """Build one closed-card row. Spending is positive, and money back is negative.
 
     Returns:
-        The row, or the first anomaly.
+        The row.
     """
-    booking = read_day(cells[0], "cashback", row)
-    if isinstance(booking, LegacyAnomaly):
-        return booking
-    description = required_text(cells[1], "cashback", row)
-    if isinstance(description, LegacyAnomaly):
-        return description
-    amount = read_money(cells[2], "cashback", row)
-    if isinstance(amount, LegacyAnomaly):
-        return amount
-    cashback = read_money(cells[3], "cashback", row)
-    if isinstance(cashback, LegacyAnomaly):
-        return cashback
-    programme = required_text(cells[4], "cashback", row)
-    if isinstance(programme, LegacyAnomaly):
-        return programme
-    return LegacyCashbackRow(
-        row_no=row,
-        booking_date=booking,
-        description=description,
-        amount_minor=amount,
-        cashback_minor=cashback,
-        programme=programme,
+    return LegacySpendRow(
+        row_no=cells.row,
+        booking_date=cells.day(0),
+        value_date=cells.day(1),
+        description=cells.description(3),
+        amount_minor=cells.money(4),
+        scope=_scope(cells, 5),
+        category=cells.text(6),
+        detail=cells.optional_text(7),
+        settlement_date=cells.optional_day(10),
     )
 
 
-def adjustment_row(cells: tuple[object, ...], row: int) -> LegacyAdjustment | LegacyAnomaly:
-    """Build one settlement adjustment.
-
-    Returns:
-        The row, or the first anomaly.
-    """
-    label = required_text(cells[0], "adjustment", row)
-    if isinstance(label, LegacyAnomaly):
-        return label
-    amount = read_money(cells[1], "adjustment", row)
-    if isinstance(amount, LegacyAnomaly):
-        return amount
-    booking = _optional_day(cells[2], row)
-    if isinstance(booking, LegacyAnomaly):
-        return booking
-    return LegacyAdjustment(
-        row_no=row,
-        label=label,
-        amount_minor=amount,
-        booking_date=booking,
-    )
-
-
-def _as_day(value: object) -> date | None:
-    """Interpret one cell as a day.
+def as_day(value: object) -> date | None:
+    """Interpret one cell as a day: `DD-MM-YYYY` text, an Excel serial, or a date.
 
     Returns:
         The day, or None when the cell is empty or unreadable.
@@ -196,14 +214,94 @@ def _as_day(value: object) -> date | None:
     return _serial(float(value))
 
 
+def as_money(value: object) -> int | None:
+    """Interpret one cell as a whole number of cents.
+
+    Returns:
+        Minor units, or None when the cell is not such an amount.
+    """
+    if isinstance(value, str):
+        return _text_money(value)
+    cents = exact_cents(value)
+    if cents is None or abs(cents - cents.to_integral_value()) > _NOISE:
+        return None
+    return int(cents.to_integral_value())
+
+
+def exact_cents(value: object) -> Decimal | None:
+    """Return a number cell in cents, without rounding.
+
+    Returns:
+        The cents, or None when the cell is not a number.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return Decimal(str(value)).scaleb(2)
+
+
+def rounded(cents: Decimal) -> int:
+    """Round cents half up, as the workbook shows them.
+
+    Returns:
+        Minor units.
+    """
+    return int(cents.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def chars(value: object) -> str:
+    """Return the trimmed text of a cell.
+
+    Returns:
+        The text, or an empty string for a number or a blank cell.
+    """
+    if value is None or isinstance(value, float):
+        return ""
+    return str(value).replace("\xa0", " ").strip()
+
+
+def blank(value: object) -> bool:
+    """Return whether a cell is empty.
+
+    Returns:
+        True for no value and for white space.
+    """
+    if isinstance(value, str):
+        return chars(value) == ""
+    return value is None
+
+
+def _scope(cells: Cells, index: int) -> str:
+    """Read the scope of a spend row.
+
+    Returns:
+        The label.
+
+    Raises:
+        Skip: The label is neither joint nor personal.
+    """
+    label = cells.text(index)
+    if label != "Conjunta" and not label.startswith("Isolada - "):
+        raise Skip(cells.refusal("unknown_scope", index))
+    return label
+
+
+def _digits(value: float) -> str:
+    """Write a number cell as a description.
+
+    Returns:
+        The digits, without a decimal point for a whole number.
+    """
+    if value == int(value):
+        return str(int(value))
+    return str(value)
+
+
 def _text_day(value: str) -> date | None:
     """Read a `DD-MM-YYYY` cell.
 
     Returns:
         The day, or None when the text is empty or unreadable.
     """
-    if value.strip() == "":
-        return None
     try:
         return parse_day(value, _DAY)
     except ValueError:
@@ -222,119 +320,13 @@ def _serial(value: float) -> date | None:
         return None
 
 
-def _text_money(value: str, table: str, row: int) -> int | LegacyAnomaly:
-    """Read a PT-formatted amount.
+def _text_money(value: str) -> int | None:
+    """Read a PT-formatted amount, with or without a euro sign.
 
     Returns:
-        Minor units, or an anomaly.
+        Minor units, or None.
     """
     try:
-        return parse_minor(value, decimal=",", thousands=".")
+        return parse_minor(value.replace("€", ""), decimal=",", thousands=".")
     except ValueError:
-        return LegacyAnomaly(table=table, row=row, code="bad_amount")
-
-
-def _optional_day(value: object, row: int) -> date | None | LegacyAnomaly:
-    """Read a date that may be blank.
-
-    Returns:
-        The day, None when blank, or an anomaly.
-    """
-    if value is None or (isinstance(value, str) and value.strip() == ""):
         return None
-    return read_day(value, "adjustment", row)
-
-
-def _spend_extra(
-    cells: tuple[object, ...],
-    row: int,
-    table: str,
-    *,
-    with_settlement: bool,
-) -> tuple[str | None | LegacyAnomaly, date | None | LegacyAnomaly]:
-    """Read the category and, for a card row, the settlement date.
-
-    Returns:
-        The category and the settlement date.
-    """
-    category = optional_text(cells[3], table, row)
-    if not with_settlement:
-        return category, None
-    if cells[4] is None or (isinstance(cells[4], str) and cells[4].strip() == ""):
-        return category, None
-    return category, read_day(cells[4], table, row)
-
-
-class _Skip(Exception):
-    """A cell was an anomaly. The message is the code only."""
-
-    def __init__(self, anomaly: LegacyAnomaly) -> None:
-        super().__init__(anomaly.code)
-        self.anomaly = anomaly
-
-
-def _take_day(value: date | LegacyAnomaly) -> date:
-    """Return a day or skip the row.
-
-    Returns:
-        The day.
-
-    Raises:
-        _Skip: The cell is an anomaly.
-    """
-    if isinstance(value, LegacyAnomaly):
-        raise _Skip(value)
-    return value
-
-
-def _take_money(value: int | LegacyAnomaly) -> int:
-    """Return minor units or skip the row.
-
-    Returns:
-        The minor units.
-
-    Raises:
-        _Skip: The cell is an anomaly.
-    """
-    if isinstance(value, LegacyAnomaly):
-        raise _Skip(value)
-    return value
-
-
-def _take_text(value: str | LegacyAnomaly) -> str:
-    """Return text or skip the row.
-
-    Returns:
-        The text.
-
-    Raises:
-        _Skip: The cell is an anomaly.
-    """
-    if isinstance(value, LegacyAnomaly):
-        raise _Skip(value)
-    return value
-
-
-def _take_optional(value: str | None | LegacyAnomaly) -> str | None:
-    """Return optional text or skip the row.
-
-    Returns:
-        The text, or None.
-
-    Raises:
-        _Skip: The cell is an anomaly.
-    """
-    if isinstance(value, LegacyAnomaly):
-        raise _Skip(value)
-    return value
-
-
-def _chars(value: object) -> str:
-    """Return the trimmed text of a cell.
-
-    Returns:
-        The text, or an empty string for a number or a blank cell.
-    """
-    if value is None or isinstance(value, float):
-        return ""
-    return str(value).replace("\xa0", " ").strip()

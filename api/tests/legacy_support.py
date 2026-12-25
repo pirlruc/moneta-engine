@@ -26,15 +26,16 @@ from moneta.models import (
     Txn,
     TxnLink,
 )
-from moneta_ingest.legacy_workbook import (
-    ajuda_titles,
-    cartao_titles,
-    conta_titles,
-    levantamento_titles,
+from moneta_ingest.synthetic_legacy import (
+    bank_sheet,
+    card_sheet,
+    cash_sheet,
+    render,
+    scope_sheet,
 )
-from moneta_ingest.synthetic_legacy import render
 
 PERSONAL = ("Isolada - Fixturea", "Isolada - Fixtureb", "Isolada - A")
+CHILDREN = ("Despesas Fixturec", "Despesas Fixtured")
 MARKS = (
     "TIPO TESTE",
     "GRUPO TESTE - TIPO TESTE",
@@ -65,7 +66,7 @@ def conta_book(rows: tuple[tuple[object, ...], ...]) -> bytes:
     Returns:
         The xlsx bytes.
     """
-    return render((("Conta", conta_titles(), rows),))
+    return render((bank_sheet(rows),))
 
 
 def dated_book(rows: tuple[tuple[object, ...], ...]) -> bytes:
@@ -79,7 +80,7 @@ def dated_book(rows: tuple[tuple[object, ...], ...]) -> bytes:
         ("Isolada - Fixturea", None),
         ("Isolada - Fixtureb", None),
     )
-    return render((("Conta", conta_titles(), rows), ("Ajuda", ajuda_titles(), ajuda)))
+    return render((bank_sheet(rows), scope_sheet(ajuda)))
 
 
 def movement_book(
@@ -92,11 +93,7 @@ def movement_book(
     Returns:
         The xlsx bytes.
     """
-    return render((
-        ("Conta", conta_titles(), rows),
-        ("Levantamento", levantamento_titles(), cash),
-        ("Cartao", cartao_titles(), card),
-    ))
+    return render((bank_sheet(rows), cash_sheet(cash), card_sheet(card)))
 
 
 def curated_rows() -> tuple[tuple[object, ...], ...]:
@@ -117,7 +114,10 @@ def curated_rows() -> tuple[tuple[object, ...], ...]:
     )
 
 
-_TEXTS = ("COMPRA LOJA TESTE", "COMPRA LOJA CASA", "TAXA TESTE")
+_TEXTS = ("COMPRA LOJA TESTE", "COMPRA LOJA CASA", "COMPRA LOJA OUTRA", "TAXA TESTE")
+
+
+_INCOMES = ("Rendimento teste", "Ordenado Mensal Conjunto")
 
 
 def forget(db: Session) -> None:
@@ -133,7 +133,7 @@ def forget(db: Session) -> None:
     db.execute(delete(Txn).where(Txn.confirmed_by.in_(owned)))
     db.execute(delete(LegacyOverlap).where(LegacyOverlap.description_norm.in_(_TEXTS)))
     db.execute(delete(SettlementAdjustment).where(SettlementAdjustment.label == "Ajuste teste"))
-    db.execute(delete(ReferenceIncome).where(ReferenceIncome.label == "Rendimento teste"))
+    db.execute(delete(ReferenceIncome).where(ReferenceIncome.label.in_(_INCOMES)))
     db.execute(delete(AppUser).where(AppUser.username == "legacyapply"))
     members = select(Scope.member_id).where(Scope.legacy_label.in_(PERSONAL))
     db.execute(delete(ScopeShare).where(ScopeShare.member_id.in_(members)))
@@ -149,6 +149,8 @@ def forget(db: Session) -> None:
         )
     )
     db.execute(delete(Tag).where(Tag.name.in_(TAGS)))
+    for child in db.scalars(select(Category).where(Category.legacy_name.in_(CHILDREN))):
+        child.legacy_name = None
     joint = db.scalars(select(Scope).where(Scope.code == "joint")).one()
     if joint.legacy_label == "Conjunta":
         joint.legacy_label = None

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session as DbSession
 from moneta.migration.curate import (
     LabelPlan,
     category_names,
+    detail_pairs,
     held_back,
     missing_categories,
     plan_labels,
@@ -32,6 +33,7 @@ from moneta.models import (
 from moneta_contracts.legacy import LegacyWorkbook
 
 _EPOCH = date(2000, 1, 1)
+_CHILD_CODES = ("child_1", "child_2")
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,7 @@ def dry_run(
     book: LegacyWorkbook,
     members: Mapping[str, str],
     cutoff: date | None,
+    children: Sequence[str] = (),
 ) -> Outcome:
     """Store unapplied mappings and scopes for a workbook.
 
@@ -60,6 +63,7 @@ def dry_run(
     Returns:
         The counts, or a refusal code and the names that blocked the run.
     """
+    _bind_children(db, children)
     missing = missing_categories(_known(db), category_names(book))
     if missing:
         return _refused("unknown_category", missing)
@@ -68,7 +72,7 @@ def dry_run(
     if unknown:
         return _refused("unknown_scope", unknown)
     scopes = _bind_all(db, labels, members, book.start_date)
-    planned = plan_labels(_details(book))
+    planned = plan_labels(detail_pairs(book))
     for plan in planned:
         _store(db, plan)
     kept = held_back(_dates(book), cutoff)
@@ -97,13 +101,18 @@ def _known(db: DbSession) -> set[str]:
     return found
 
 
-def _details(book: LegacyWorkbook) -> tuple[tuple[str, str], ...]:
-    """Return category and detail pairs that have a detail.
-
-    Returns:
-        The pairs.
-    """
-    return tuple((row.category, row.detail) for row in book.conta if row.detail)
+def _bind_children(db: DbSession, names: Sequence[str]) -> None:
+    """Give the seeded child categories the legacy names of this household."""
+    fresh = [name for name in names if name not in _known(db)]
+    free = db.scalars(
+        select(Category)
+        .where(Category.code.in_(_CHILD_CODES), Category.legacy_name.is_(None))
+        .order_by(Category.code)
+    ).all()
+    for category, name in zip(free, fresh, strict=False):
+        category.legacy_name = name
+        category.label = _names(name.removeprefix("Despesas ").strip())
+    db.flush()
 
 
 def _dates(book: LegacyWorkbook) -> tuple[date, ...]:
