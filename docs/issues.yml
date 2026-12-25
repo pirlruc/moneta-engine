@@ -460,7 +460,7 @@ milestones:
               - PY-CONC-002
               - APP-SHEET-002
           - id: ME-008-T5
-            status: open
+            status: done
             title: Neutralize formulas in the CSV export
             instructions:
               files:

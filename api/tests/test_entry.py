@@ -1,9 +1,16 @@
 """The image entry point binds the configured host and refuses other commands."""
 
+import runpy
+import sys
+from pathlib import Path
+
+import pytest
 from pytest import MonkeyPatch
 
 from moneta.entry import main, run_server
 from moneta.settings import Settings
+
+_SCRIPT = Path(__file__).resolve().parents[2] / "docker" / "moneta"
 
 
 def test_serve_binds_the_configured_host() -> None:
@@ -38,3 +45,21 @@ def test_another_command_is_refused() -> None:
     """Only serve is this entry point. The worker stays on the library CLI."""
     assert main(("worker",)) == 2
     assert main(()) == 2
+
+
+def test_the_image_script_is_safe_to_import_again(monkeypatch: MonkeyPatch) -> None:
+    """A parser process runs the script again: it must not serve, and must not load the app."""
+    for name in ("moneta.entry", "moneta.app"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    monkeypatch.setattr(sys, "argv", ["moneta", "bogus"])
+    runpy.run_path(str(_SCRIPT), run_name="__mp_main__")
+    assert "moneta.entry" not in sys.modules
+    assert "moneta.app" not in sys.modules
+
+
+def test_the_image_script_still_runs_the_command(monkeypatch: MonkeyPatch) -> None:
+    """Run as a program, the script passes its arguments to the entry point."""
+    monkeypatch.setattr(sys, "argv", ["moneta", "bogus"])
+    with pytest.raises(SystemExit) as caught:
+        runpy.run_path(str(_SCRIPT), run_name="__main__")
+    assert caught.value.code == 2

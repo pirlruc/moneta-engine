@@ -54,3 +54,13 @@ def _line(client: TestClient, cash: str, amount: int, note: str | None) -> None:
         headers=csrf(client),
     )
     assert sent.status_code == 201, sent.text
+
+
+def test_a_formula_in_a_note_is_exported_as_text(account: tuple[TestClient, str]) -> None:
+    """The download marks a typed formula and leaves the amount a number."""
+    with kept(account) as (client, _username, _checking, cash):
+        _line(client, cash, -3200, "=1+1")
+        dot = str(client.get(f"{_PATH}&lang=en&dialect=rfc4180").text)
+        assert ",'=1+1" in dot
+        assert ",=1+1" not in dot
+        assert ",-32.00," in dot

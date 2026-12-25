@@ -1,10 +1,17 @@
 """Picklable parsers the sandbox tests submit to a parser process."""
 
+import logging
+import os
+import signal
+import sys
 import time
+import zlib
 from datetime import date
+from multiprocessing.connection import Connection
 
 from moneta_contracts.statements import ParsedLine, ParsedStatement
 from moneta_ingest.errors import ParseError
+from moneta_ingest.registry import Parser
 
 
 def probe_statement(data: bytes) -> ParsedStatement:
@@ -53,3 +60,43 @@ def probe_sleep(data: bytes) -> ParsedStatement:
     _ = data
     time.sleep(30)
     return probe_statement(b"")
+
+
+def probe_long(data: bytes) -> ParsedStatement:
+    """Return as many synthetic lines as the bytes say.
+
+    Returns:
+        A statement whose JSON is larger than a pipe buffer for a few hundred lines.
+    """
+    one = probe_statement(data).lines[0]
+    lines = [one.model_copy(update={"row_no": row}) for row in range(1, int(data) + 1)]
+    return ParsedStatement(parser="probe", institution="Probe", lines=lines)
+
+
+def probe_zlib(data: bytes) -> ParsedStatement:
+    """Fail as a damaged archive does, with the bytes in the message.
+
+    Raises:
+        zlib.error: Always. It derives from `Exception` and from nothing narrower.
+    """
+    raise zlib.error(data)
+
+
+def probe_chatty(data: bytes) -> ParsedStatement:
+    """Write the bytes to every stream a library could use, then succeed.
+
+    Returns:
+        The synthetic statement.
+    """
+    text = data.decode()
+    logging.getLogger("probe").warning(text)
+    print(text, flush=True)
+    print(text, file=sys.stderr, flush=True)
+    return probe_statement(data)
+
+
+def probe_half_message(parser: Parser, data: bytes, sender: Connection) -> None:
+    """Stand in for the child entry: die in the middle of the answer."""
+    _ = parser, data
+    os.write(sender.fileno(), b'ok\n{"parser": "pro')
+    os.kill(os.getpid(), signal.SIGKILL)
