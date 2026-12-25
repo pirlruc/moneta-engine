@@ -10,10 +10,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.errors import coded, finish
+from moneta.errors import problem
 from moneta.http import (
     Bound,
     Clock,
+    Listing,
     Opener,
     commit,
     created,
@@ -22,8 +23,10 @@ from moneta.http import (
     load_page,
     missing,
     require_user,
+    send,
 )
 from moneta.models import Scope, ScopeShare
+from moneta.schemas.scopes import ScopePage, ScopeView, SharesResult
 from moneta.settings import Settings
 from moneta_contracts.labels import LocalizedLabel
 from moneta_contracts.taxonomy import ScopeDraft
@@ -101,21 +104,22 @@ def _scopes(db: DbSession, parsed: UUID | None, limit: int) -> list[Scope]:
 
 def _add_scope_routes_0(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register one route."""
+    listing = Listing(_scopes, _view, ScopePage)
 
-    @app.get("/api/v1/scopes")
+    @app.get("/api/v1/scopes", response_model=ScopePage)
     def list_scopes(request: Request, limit: int = 50, cursor: str | None = None) -> Response:
         """List scopes.
 
         Returns:
             One page of scopes, or a problem response.
         """
-        return load_page(Bound(request, open_db, settings, now), cursor, limit, _scopes, _view)
+        return load_page(Bound(request, open_db, settings, now), cursor, limit, listing)
 
 
 def _add_scope_routes_1(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register one route."""
 
-    @app.post("/api/v1/scopes", status_code=201)
+    @app.post("/api/v1/scopes", status_code=201, response_model=ScopeView)
     def create_scope(body: ScopeDraft, request: Request) -> Response:
         """Add a scope.
 
@@ -131,13 +135,13 @@ def _add_scope_routes_1(app: FastAPI, settings: Settings, open_db: Opener, now: 
             member_id=body.member_id,
         )
         with open_db() as db:
-            return created(db, row, _view)
+            return created(db, row, _view, model=ScopeView)
 
 
 def _add_scope_routes_2(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register one route."""
 
-    @app.put("/api/v1/scopes/{scope_id}/shares")
+    @app.put("/api/v1/scopes/{scope_id}/shares", response_model=SharesResult)
     def replace_shares(scope_id: UUID, body: SharesBody, request: Request) -> Response:
         """Replace the shares of one scope for one date.
 
@@ -147,7 +151,7 @@ def _add_scope_routes_2(app: FastAPI, settings: Settings, open_db: Opener, now: 
         if isinstance(user := require_user(request, open_db, settings, now), JSONResponse):
             return user
         if not _shares_match(body.shares):
-            return coded("share_sum")
+            return problem("share_sum")
         day = body.shares[0].valid_from
         with open_db() as db:
             scope = db.get(Scope, scope_id)
@@ -169,7 +173,7 @@ def _add_scope_routes_2(app: FastAPI, settings: Settings, open_db: Opener, now: 
                     )
                 )
             if commit(db) == "conflict":
-                return coded("conflict")
+                return problem("conflict")
         payload = {
             "shares": [
                 {
@@ -180,13 +184,13 @@ def _add_scope_routes_2(app: FastAPI, settings: Settings, open_db: Opener, now: 
                 for part in body.shares
             ]
         }
-        return finish(JSONResponse(payload))
+        return send(SharesResult, payload)
 
 
 def _add_scope_routes_3(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register one route."""
 
-    @app.patch("/api/v1/scopes/{scope_id}")
+    @app.patch("/api/v1/scopes/{scope_id}", response_model=ScopeView)
     def patch_scope(scope_id: UUID, body: ScopePatch, request: Request) -> Response:
         """Replace a scope label.
 
@@ -202,5 +206,5 @@ def _add_scope_routes_3(app: FastAPI, settings: Settings, open_db: Opener, now: 
             if body.label is not None:
                 row.label = label_dump(body.label)
             if commit(db) == "conflict":
-                return coded("conflict")
-            return finish(JSONResponse(_view(row)))
+                return problem("conflict")
+            return send(ScopeView, _view(row))

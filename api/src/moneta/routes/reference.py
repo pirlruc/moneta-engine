@@ -9,10 +9,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.errors import coded, finish
+from moneta.errors import finish, problem
 from moneta.http import (
     Bound,
     Clock,
+    Listing,
     Opener,
     commit,
     created,
@@ -129,7 +130,9 @@ def __add_tags_0(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) 
         Returns:
             One page of tags, or a problem response.
         """
-        return load_page(Bound(request, open_db, settings, now), cursor, limit, _tags, _tag)
+        return load_page(
+            Bound(request, open_db, settings, now), cursor, limit, Listing(_tags, _tag)
+        )
 
 
 def __add_tags_1(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
@@ -213,7 +216,9 @@ def __add_aliases_0(app: FastAPI, settings: Settings, open_db: Opener, now: Cloc
         Returns:
             One page of aliases, or a problem response.
         """
-        return load_page(Bound(request, open_db, settings, now), cursor, limit, _aliases, _alias)
+        return load_page(
+            Bound(request, open_db, settings, now), cursor, limit, Listing(_aliases, _alias)
+        )
 
 
 def __add_aliases_1(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
@@ -280,7 +285,7 @@ def __add_aliases_3(app: FastAPI, settings: Settings, open_db: Opener, now: Cloc
             db.delete(row)
             queue_recompute(db, now())
             if commit(db) == "conflict":
-                return coded("conflict")
+                return problem("conflict")
         return finish(Response(status_code=204))
 
 
@@ -327,7 +332,9 @@ def __add_profiles_0(app: FastAPI, settings: Settings, open_db: Opener, now: Clo
         Returns:
             One page of profiles, or a problem response.
         """
-        return load_page(Bound(request, open_db, settings, now), cursor, limit, _profiles, _profile)
+        return load_page(
+            Bound(request, open_db, settings, now), cursor, limit, Listing(_profiles, _profile)
+        )
 
 
 def __add_profiles_1(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
@@ -400,7 +407,9 @@ def __add_legacy_0(app: FastAPI, settings: Settings, open_db: Opener, now: Clock
         Returns:
             One page of mappings, or a problem response.
         """
-        return load_page(Bound(request, open_db, settings, now), cursor, limit, _maps, _legacy)
+        return load_page(
+            Bound(request, open_db, settings, now), cursor, limit, Listing(_maps, _legacy)
+        )
 
 
 def __add_legacy_1(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:

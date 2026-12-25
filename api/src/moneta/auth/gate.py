@@ -15,7 +15,7 @@ def csrf_problem(request: Request, secret: str, stored: bytes) -> JSONResponse |
         return None
     presented = request.headers.get("x-csrf-token", "")
     if not presented:
-        return problem(403, "csrf_required", "The CSRF header is required.")
+        return problem("csrf_required")
     if not hashes_match(secret, presented, stored):
-        return problem(403, "csrf_mismatch", "The CSRF token does not match.")
+        return problem("csrf_mismatch")
     return None

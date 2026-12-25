@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from sqlalchemy.exc import IntegrityError
 from starlette.responses import JSONResponse, Response
 
-from moneta.errors import finish, problem
+from moneta.errors import finish, problem, title_of
 from moneta.http import Clock, Opener, require_user
 from moneta.locks import lock_account
 from moneta.models import Account
@@ -119,8 +119,8 @@ def _statement(data: bytes) -> ParsedStatement | JSONResponse:
     except ParseError as exc:
         code = exc.code
     except SandboxError:
-        return problem(503, "parser_unavailable", "The file could not be read now.")
-    return problem(422, code, "The file could not be parsed.")
+        return problem("parser_unavailable")
+    return problem(code)
 
 
 def _early_refusal(intake: _Intake, account_id: UUID, data: bytes) -> JSONResponse | None:
@@ -164,7 +164,7 @@ def _stage(
             db.rollback()
             found = existing_batch(db, account_id, digest)
             if found is None:
-                return problem(409, "conflict", "Conflict.")
+                return problem("conflict", about="upload")
             return _duplicate(found)
     return finish(JSONResponse(_view(staged), status_code=201))
 
@@ -175,7 +175,7 @@ def _busy() -> JSONResponse:
     Returns:
         The 503 problem.
     """
-    return problem(503, "busy", "Too many uploads are in progress.", retry_after=10)
+    return problem("busy", about="upload", retry_after=10)
 
 
 def _unscoped() -> JSONResponse:
@@ -184,7 +184,7 @@ def _unscoped() -> JSONResponse:
     Returns:
         The 422 problem.
     """
-    return problem(422, "scope_required", "The account needs a default scope.")
+    return problem("scope_required")
 
 
 def _duplicate(batch_id: UUID) -> JSONResponse:
@@ -194,7 +194,7 @@ def _duplicate(batch_id: UUID) -> JSONResponse:
         The 409 response.
     """
     body = Problem(
-        title="This file was already imported.",
+        title=title_of("already_imported"),
         status=409,
         code="already_imported",
         errors=[FieldError(pointer="/batch_id", code="already_imported", message=str(batch_id))],

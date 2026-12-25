@@ -9,10 +9,11 @@ from fastapi import FastAPI, Header, Request
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.errors import finish, problem
+from moneta.errors import finish, problem, title_of
 from moneta.http import (
     Bound,
     Clock,
+    Listing,
     Opener,
     load_page,
     next_cursor,
@@ -43,21 +44,6 @@ from moneta.settings import Settings
 
 _Action = Callable[[DbSession, Actor], Outcome]
 
-_TITLES = {
-    "not_found": "Not found.",
-    "conflict": "That name is already in use.",
-    "rule_version_conflict": "The rule changed.",
-    "ruleset_changed": "The rules changed.",
-    "rule_invalid": "The rule is invalid.",
-    "invalid_regex": "The pattern is invalid.",
-    "rule_reference_invalid": "The rule names an unknown code.",
-    "rule_order_invalid": "The order must list every active rule once.",
-    "referenced_by_rules": "A rule still uses this.",
-    "precondition_required": "If-Match is required.",
-    "invalid_cursor": "The cursor is invalid.",
-    "invalid_body": "The body is invalid.",
-}
-
 
 def add_rule_routes(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register the rule and group routes."""
@@ -79,10 +65,10 @@ def _add_reads(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) ->
         raw = dict(parse_qsl(request.url.query, keep_blank_values=True))
         chosen = from_query(raw)
         if chosen is None or not origin_ok(chosen.origin):
-            return problem(422, "invalid_body", _TITLES["invalid_body"])
+            return problem("invalid_body")
         limit = _limit(raw.get("limit"))
         if limit is None:
-            return problem(422, "invalid_body", _TITLES["invalid_body"])
+            return problem("invalid_body")
         bound = Bound(request, open_db, settings, now)
         return _page(bound, raw.get("cursor"), limit, chosen)
 
@@ -155,7 +141,7 @@ def _add_edit(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> 
         """
         version = _match(if_match)
         if version is None:
-            return problem(428, "precondition_required", _TITLES["precondition_required"])
+            return problem("precondition_required")
         bound = Bound(request, open_db, settings, now)
         return _run(bound, lambda db, actor: update_rule(db, actor, rule_id, body, version))
 
@@ -224,7 +210,9 @@ def _add_groups(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         Returns:
             One page, or a problem response.
         """
-        return load_page(Bound(request, open_db, settings, now), cursor, limit, page, group_view)
+        return load_page(
+            Bound(request, open_db, settings, now), cursor, limit, Listing(page, group_view)
+        )
 
     @app.post("/api/v1/rule-groups", status_code=201)
     def post_group(body: GroupBody, request: Request) -> Response:
@@ -270,7 +258,7 @@ def _page(bound: Bound, cursor: str | None, limit: int, chosen: RuleFilter) -> R
         return signed
     parsed, error = parse_cursor(cursor)
     if error is not None:
-        return problem(422, "invalid_cursor", _TITLES["invalid_cursor"])
+        return problem("invalid_cursor")
     return _listed(bound, parsed, limit, chosen)
 
 
@@ -316,7 +304,7 @@ def _sent(db: DbSession, outcome: Outcome, version: object) -> Response:
         db.rollback()
         return _refused(outcome)
     if commit_db(db) is not None:
-        return problem(409, "conflict", _TITLES["conflict"])
+        return problem("conflict", about="rule")
     response = JSONResponse(outcome.body, status_code=outcome.status)
     if isinstance(version, int):
         response.headers["etag"] = f'"{version}"'
@@ -332,7 +320,7 @@ def _refused(outcome: Outcome) -> JSONResponse:
     code = outcome.code or "conflict"
     payload: dict[str, object] = {
         "type": "about:blank",
-        "title": _TITLES.get(code, "The request was refused."),
+        "title": title_of(code, "rule"),
         "status": outcome.status,
         "code": code,
     }

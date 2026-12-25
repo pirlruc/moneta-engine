@@ -69,7 +69,7 @@ def _add_dashboard(app: FastAPI, settings: Settings, open_db: Opener, now: Clock
             return refused
         parsed = parse_month(month)
         if parsed is None:
-            return problem(422, "invalid_body", "The body is invalid.")
+            return problem("invalid_body")
         with open_db() as db:
             body = _dashboard(db, parsed)
         return finish(JSONResponse(body))
@@ -116,7 +116,7 @@ def _add_trends(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         if refused is not None:
             return refused
         if not _key_ok(dimension, key):
-            return problem(422, "invalid_body", "The body is invalid.")
+            return problem("invalid_body")
         with open_db() as db:
             amounts = trend_amounts(db, dimension, key, query.start, query.end)
             body = trend_document(
@@ -168,7 +168,7 @@ def _add_cashback(app: FastAPI, settings: Settings, open_db: Opener, now: Clock)
         if refused is not None:
             return refused
         if not year_ok(year):
-            return problem(422, "invalid_body", "The body is invalid.")
+            return problem("invalid_body")
         with open_db() as db:
             found = find_program(db, program, include_inactive)
             if found is None:
@@ -290,7 +290,7 @@ def _span(start: date, end: date) -> JSONResponse | None:
         A problem response, or None when the period is usable.
     """
     if not span_ok(start, end):
-        return problem(422, "invalid_body", "The body is invalid.")
+        return problem("invalid_body")
     return None
 
 

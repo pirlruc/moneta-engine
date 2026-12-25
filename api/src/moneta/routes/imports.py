@@ -17,11 +17,6 @@ from moneta_ingest.generic_csv import parse_bankinter_csv
 from moneta_ingest.registry import register
 from moneta_ingest.sniff import FileKind
 
-_REFUSALS = {
-    "missing": (404, "not_found", "Not found."),
-    "edited": (409, "edited_after_confirm", "A confirmed line was edited."),
-}
-
 
 def add_import_routes(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register the import routes. They do not register a ledger line."""
@@ -49,10 +44,10 @@ def _add_revert(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         with open_db() as db:
             result = revert_batch(db, batch_id, force=force, now=now())
             if isinstance(result, str):
-                return problem(*_REFUSALS[result])
+                return problem("not_found" if result == "missing" else "edited_after_confirm")
             refused = commit(db)
         if refused is not None:
-            return problem(409, "conflict", "That value is already in use.")
+            return problem("conflict")
         body = {
             "id": str(batch_id),
             "status": "reverted",
@@ -78,8 +73,8 @@ def _add_reclassify(app: FastAPI, settings: Settings, open_db: Opener, now: Cloc
         with open_db() as db:
             updated = refresh_batch(db, batch_id)
             if updated is None:
-                return problem(404, "not_found", "Not found.")
+                return problem("not_found")
             refused = commit(db)
         if refused is not None:
-            return problem(409, "conflict", "That value is already in use.")
+            return problem("conflict")
         return finish(JSONResponse({"updated": updated}))

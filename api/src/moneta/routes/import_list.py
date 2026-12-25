@@ -31,7 +31,7 @@ def add_import_list_routes(app: FastAPI, settings: Settings, open_db: Opener, no
             return refused
         parsed, error = parse_cursor(cursor)
         if error is not None:
-            return problem(422, error, "The cursor is invalid.")
+            return problem(error)
         with open_db() as db:
             items, nxt = list_batches(db, account_id, parsed, _bounded(limit))
         return finish(JSONResponse({"items": items, "next_cursor": nxt}))
@@ -49,7 +49,7 @@ def add_import_list_routes(app: FastAPI, settings: Settings, open_db: Opener, no
         with open_db() as db:
             body = batch_detail(db, batch_id)
         if body is None:
-            return problem(404, "not_found", "Not found.")
+            return problem("not_found")
         return finish(JSONResponse(body))
 
 

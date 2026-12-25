@@ -17,7 +17,6 @@ from moneta.models import Job, ModelRun
 from moneta.settings import Settings
 
 _Action = Callable[[DbSession], Outcome]
-_TITLES = {"not_found": "Not found.", "conflict": "The request was refused."}
 
 
 def add_model_routes(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
@@ -121,10 +120,9 @@ def _sent(db: DbSession, outcome: Outcome) -> Response:
     """
     if outcome.code is not None:
         db.rollback()
-        title = _TITLES.get(outcome.code, "The request was refused.")
-        return problem(outcome.status, outcome.code, title)
+        return problem(outcome.code, about="job")
     if commit(db) is not None:
-        return problem(409, "conflict", _TITLES["conflict"])
+        return problem("conflict", about="job")
     return finish(JSONResponse(outcome.body, status_code=outcome.status))
 
 
