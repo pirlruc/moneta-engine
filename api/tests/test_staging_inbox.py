@@ -45,7 +45,7 @@ def test_the_summary_counts_pending_rows(account: tuple[TestClient, str]) -> Non
 
 
 def test_a_confirmation_group_is_registered_together(account: tuple[TestClient, str]) -> None:
-    """Confirming one member of a group registers every pending member."""
+    """Confirming one member of a group, naming the rest, registers every pending member."""
     before = _txn_count()
     with _household(account) as (client, _username, created):
         _stage(client, created, _EXTRA.encode())
@@ -53,7 +53,7 @@ def test_a_confirmation_group_is_registered_together(account: tuple[TestClient, 
         _group(str(rows[0]["id"]), str(rows[1]["id"]))
         together = inbox(client)
         assert {str(row["group_id"]) for row in together} == {str(together[0]["group_id"])}
-        sent = _confirm(client, together[0])
+        sent = _confirm(client, together[0], together[1:])
         assert sent[0] == 200, sent[1]
         assert _txn_count() == before + 2
 
@@ -91,15 +91,23 @@ def _batch(rows: list[object], batch_id: str) -> int:
     return 0
 
 
-def _confirm(client: TestClient, row: dict[str, object]) -> tuple[int, str]:
-    """Confirm one row with the hash it currently shows.
+def _confirm(
+    client: TestClient, row: dict[str, object], others: list[dict[str, object]]
+) -> tuple[int, str]:
+    """Confirm one row and its group members with the hashes they currently show.
 
     Returns:
         The status and the body.
     """
     sent = client.post(
         f"/api/v1/staging/rows/{row['id']}:confirm",
-        json={"allocations": allocations_of(row), "proposal_hash": row["proposal_hash"]},
+        json={
+            "allocations": allocations_of(row),
+            "proposal_hash": row["proposal_hash"],
+            "members": [
+                {"row_id": other["id"], "proposal_hash": other["proposal_hash"]} for other in others
+            ],
+        },
         headers=csrf(client),
     )
     return int(sent.status_code), str(sent.text)

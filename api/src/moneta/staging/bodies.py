@@ -16,15 +16,6 @@ class ProposalEdit(BaseModel):
     allocations: Annotated[list[AllocationDraft], Field(min_length=1, max_length=20)]
 
 
-class ConfirmBody(BaseModel):
-    """The allocations the person saw, and the hash of that proposal."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    allocations: Annotated[list[AllocationDraft], Field(min_length=1, max_length=20)]
-    proposal_hash: Annotated[str, Field(min_length=64, max_length=64)]
-
-
 class ConfirmItem(BaseModel):
     """One selected row and the hash the person was shown."""
 
@@ -32,6 +23,19 @@ class ConfirmItem(BaseModel):
 
     row_id: UUID
     proposal_hash: Annotated[str, Field(min_length=64, max_length=64)]
+
+
+class ConfirmBody(BaseModel):
+    """The allocations the person saw, and the hash of that proposal.
+
+    A row in a confirmation group also names every other pending member of the group.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    allocations: Annotated[list[AllocationDraft], Field(min_length=1, max_length=20)]
+    proposal_hash: Annotated[str, Field(min_length=64, max_length=64)]
+    members: Annotated[list[ConfirmItem], Field(max_length=200)] | None = None
 
 
 class BulkConfirm(BaseModel):

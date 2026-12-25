@@ -3,7 +3,6 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.schedule import after_confirm
@@ -11,7 +10,8 @@ from moneta.migration.apply import claim
 from moneta.models import (
     ImportRow,
 )
-from moneta.staging.bodies import BulkConfirm, ConfirmBody
+from moneta.staging.bodies import BulkConfirm, ConfirmBody, ConfirmItem
+from moneta.staging.groups import leaves_a_member, members_of
 from moneta.staging.ledger import (
     Verdict,
     _Actor,
@@ -28,6 +28,7 @@ from moneta.staging.ledger import (
     _txn,
     close_batches,
 )
+from moneta.staging.locks import lock_rows
 from moneta.staging.stage import proposal_digest
 from moneta_contracts.api import (
     AllocationDraft,
@@ -46,17 +47,23 @@ def confirm_one(
 ) -> Verdict:
     """Register one row, and the other pending rows in its confirmation group.
 
+    The body names every other member with the hash the person was shown.
+
     Returns:
         The new transaction ids, or a refusal.
     """
-    row = db.get(ImportRow, row_id)
+    row = lock_rows(db, [row_id]).get(row_id)
     if row is None:
         return _plain(404, "not_found")
     if row.status != "pending":
         return _plain(409, "conflict")
     if not _seen(row, body.proposal_hash, body.allocations):
         return _changed(row)
-    return _register(db, _members(db, row), _Actor(user_id, now))
+    members = members_of(db, row)
+    refused = _named(row, members, body.members or [])
+    if refused is not None:
+        return refused
+    return _register(db, members, _Actor(user_id, now))
 
 
 def confirm_many(db: DbSession, body: BulkConfirm, user_id: UUID, now: datetime) -> Verdict:
@@ -141,9 +148,10 @@ def _selected(db: DbSession, body: BulkConfirm) -> list[ImportRow] | Verdict:
     """
     if len({item.row_id for item in body.items}) != len(body.items):
         return _plain(422, "invalid_body")
+    locked = lock_rows(db, [item.row_id for item in body.items])
     found: list[ImportRow] = []
     for item in body.items:
-        row = db.get(ImportRow, item.row_id)
+        row = locked.get(item.row_id)
         if row is None or row.status != "pending":
             return _plain(409, "conflict")
         if row.proposal_hash is None or item.proposal_hash != row.proposal_hash.hex():
@@ -158,12 +166,30 @@ def _complete(db: DbSession, rows: list[ImportRow]) -> list[ImportRow] | Verdict
     Returns:
         The same rows, or `group_incomplete`.
     """
-    chosen = {row.id for row in rows}
-    for row in rows:
-        members = _members(db, row)
-        if any(member.id not in chosen for member in members):
-            return _plain(422, "group_incomplete")
+    if leaves_a_member(db, rows):
+        return _plain(422, "group_incomplete")
     return rows
+
+
+def _named(row: ImportRow, members: list[ImportRow], named: list[ConfirmItem]) -> Verdict | None:
+    """Check the group members the person says they saw. The clicked row may be left out.
+
+    Returns:
+        A refusal when a member is missing, unknown, named twice, or changed.
+    """
+    ids = [item.row_id for item in named]
+    if len(set(ids)) != len(ids):
+        return _plain(422, "invalid_body")
+    pending = {member.id: member for member in members}
+    if not set(ids) <= set(pending):
+        return _plain(409, "conflict")
+    if set(pending) - set(ids) - {row.id}:
+        return _plain(422, "group_incomplete")
+    for item in named:
+        member = pending[item.row_id]
+        if member.proposal_hash is None or item.proposal_hash != member.proposal_hash.hex():
+            return _changed(member)
+    return None
 
 
 def _seen(row: ImportRow, digest: str, parts: list[AllocationDraft]) -> bool:
@@ -180,22 +206,8 @@ def _changed(row: ImportRow) -> Verdict:
     Returns:
         A 409 verdict.
     """
-    return Verdict(409, "proposal_changed", {"proposal": row.proposal})
-
-
-def _members(db: DbSession, row: ImportRow) -> list[ImportRow]:
-    """Return the pending rows confirmed together with this one.
-
-    Returns:
-        The row alone when it has no confirmation group.
-    """
-    if row.group_id is None:
-        return [row]
-    stmt = select(ImportRow).where(
-        ImportRow.group_id == row.group_id,
-        ImportRow.status == "pending",
-    )
-    return list(db.scalars(stmt.order_by(ImportRow.row_no)))
+    body: dict[str, object] = {"proposal": row.proposal, "row_id": str(row.id)}
+    return Verdict(409, "proposal_changed", body)
 
 
 def _drafts(row: ImportRow) -> list[AllocationDraft] | Verdict:

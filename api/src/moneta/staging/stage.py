@@ -15,6 +15,7 @@ from moneta.models import Account, Allocation, ImportBatch, ImportRow, Scope, Tx
 from moneta.rules.document import ruleset_version
 from moneta.rules.sources import compile_active
 from moneta.staging.decide import RowFate, fates
+from moneta.staging.locks import lock_batches
 from moneta_classify.link_model import FxTrace, LineKey, LinkLine
 from moneta_classify.pipeline import classify_batch
 from moneta_classify.pipeline_types import (
@@ -98,7 +99,7 @@ def revert_batch(db: DbSession, batch_id: UUID, *, force: bool, now: datetime) -
     Returns:
         `edited` when a registered line changed after confirmation, else None.
     """
-    batch = db.get(ImportBatch, batch_id)
+    batch = lock_batches(db, [batch_id]).get(batch_id)
     if batch is None:
         return "missing"
     if batch.status == "reverted":
