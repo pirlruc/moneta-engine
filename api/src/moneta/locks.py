@@ -9,6 +9,9 @@
 
 A transaction may skip a step. It never goes back to an earlier one.
 
+Sign-in locks are apart: `app_user`, then its `session` rows. No transaction holds one of
+these together with one of the above.
+
 The `import_batch` row owns the inbox rows of the batch, its confirmation groups, and its
 status. The `txn` row owns a registered line. A writer of inbox state locks the batch first and
 reads the rows after it, so a row it decides on cannot change before it commits. The job worker
@@ -24,7 +27,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from moneta.models import Account, ImportBatch, ImportRow
+from moneta.models import Account, ImportBatch, ImportRow, Txn
 
 
 def lock_account(db: DbSession, account_id: UUID) -> Account | None:
@@ -70,3 +73,24 @@ def lock_rows(db: DbSession, row_ids: Collection[UUID]) -> dict[UUID, ImportRow]
         select(ImportRow).where(ImportRow.id.in_(row_ids)).execution_options(populate_existing=True)
     )
     return {row.id: row for row in db.scalars(stmt)}
+
+
+def lock_txns(db: DbSession, txn_ids: Collection[UUID], *, delete: bool = False) -> dict[UUID, Txn]:
+    """Lock these registered lines, in id order, and read them again.
+
+    Args:
+        db: The session that will hold the locks.
+        txn_ids: The lines. One that does not exist is left out of the result.
+        delete: Lock strongly enough to remove the lines.
+
+    Returns:
+        The lines that exist, by id.
+    """
+    stmt = (
+        select(Txn)
+        .where(Txn.id.in_(txn_ids))
+        .order_by(Txn.id)
+        .with_for_update(key_share=not delete)
+        .execution_options(populate_existing=True)
+    )
+    return {txn.id: txn for txn in db.scalars(stmt)}

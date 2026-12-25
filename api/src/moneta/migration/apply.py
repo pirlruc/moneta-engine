@@ -77,7 +77,11 @@ def matching_rows(
     """
     stmt = (
         select(LegacyOverlap)
-        .where(LegacyOverlap.value_date == value_date, LegacyOverlap.description_norm == norm)
+        .where(
+            LegacyOverlap.value_date == value_date,
+            LegacyOverlap.description_norm == norm,
+            LegacyOverlap.claimed_txn_id.is_(None),
+        )
         .order_by(LegacyOverlap.row_no, LegacyOverlap.amount_minor)
     )
     rows = tuple(db.scalars(stmt).all())
@@ -93,17 +97,20 @@ def claim(
     value_date: date,
     norm: str,
     amount_minor: int,
+    txn_id: UUID,
 ) -> tuple[LegacyOverlap, ...] | None:
-    """Delete a subset of staged rows that sums to one new line.
+    """Mark a subset of staged rows that sums to one registered line as claimed by it.
+
+    A revert of the line frees them: the column empties when the line is deleted.
 
     Returns:
-        The rows that were removed, or None when nothing sums to the amount.
+        The rows that were claimed, or None when nothing sums to the amount.
     """
     matched = matching_rows(db, value_date, norm, amount_minor)
     if matched is None:
         return None
     for row in matched:
-        db.delete(row)
+        row.claimed_txn_id = txn_id
     db.flush()
     return matched
 

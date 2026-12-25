@@ -1,20 +1,19 @@
-"""Session lookup and the sign-in decisions."""
+"""Users and their sessions."""
 
-from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session as DbSession
 
-from moneta.auth.passwords import hash_password, password_matches
+from moneta.auth.passwords import hash_password
 from moneta.auth.payloads import UserView
-from moneta.auth.throttle import LoginThrottle
 from moneta.auth.tokens import new_token, token_hash
 from moneta.models import AppUser
 from moneta.models.identity import Session as SessionRow
 from moneta.settings import Settings
+
+_SEEN_EVERY = timedelta(minutes=5)
 
 
 def view_of(user: AppUser) -> UserView:
@@ -101,10 +100,19 @@ def resolve_user(
     user = db.get(AppUser, row.user_id)
     if user is None or user.disabled_at is not None:
         return None
-    csrf_hash = row.csrf_hash
-    row.last_seen_at = now
+    found = view_of(user), row.csrf_hash
+    if now - row.last_seen_at >= _SEEN_EVERY:
+        _mark_seen(db, digest, now)
+    return found
+
+
+def _mark_seen(db: DbSession, digest: bytes, now: datetime) -> None:
+    """Write when a session was last used. A session deleted meanwhile matches no row."""
+    stmt = update(SessionRow).where(
+        SessionRow.token_hash == digest, SessionRow.last_seen_at <= now - _SEEN_EVERY
+    )
+    db.execute(stmt.values(last_seen_at=now))
     db.commit()
-    return view_of(user), csrf_hash
 
 
 def drop_session(db: DbSession, settings: Settings, token: str) -> None:
@@ -112,80 +120,6 @@ def drop_session(db: DbSession, settings: Settings, token: str) -> None:
     digest = token_hash(settings.session_secret, token)
     db.execute(delete(SessionRow).where(SessionRow.token_hash == digest))
     db.commit()
-
-
-def drop_user_sessions(db: DbSession, user_id: UUID) -> None:
-    """Delete every session for a user after a password change."""
-    db.execute(delete(SessionRow).where(SessionRow.user_id == user_id))
-    db.commit()
-
-
-@dataclass(frozen=True)
-class LoginDeps:
-    """The clock, limiter, and secrets a sign-in needs."""
-
-    settings: Settings
-    throttle: LoginThrottle
-    now: Callable[[], datetime]
-
-
-def attempt_login(
-    db: DbSession,
-    deps: LoginDeps,
-    *,
-    username: str,
-    password: str,
-    ip: str,
-) -> tuple[UserView, str, str] | str:
-    """Try to sign a user in.
-
-    Returns:
-        The user, token, and CSRF token, or a stable error code.
-    """
-    user = find_user(db, username)
-    if user is not None and deps.throttle.locked_until(str(user.username)) is not None:
-        return "locked"
-    if deps.throttle.ip_blocked(ip):
-        return "rate_limited"
-    stored = None if user is None else user.password_hash
-    matched = password_matches(stored, password)
-    if user is None or not matched:
-        return _failed(deps.throttle, user)
-    if user.disabled_at is not None:
-        return "disabled"
-    deps.throttle.clear(str(user.username))
-    token, csrf = open_session(db, deps.settings, user, deps.now())
-    return view_of(user), token, csrf
-
-
-def _failed(throttle: LoginThrottle, user: AppUser | None) -> str:
-    """Count a bad password. The fifth failure locks the account.
-
-    Returns:
-        `locked` or `invalid_credentials`.
-    """
-    if user is not None and throttle.record_failure(str(user.username)) is not None:
-        return "locked"
-    return "invalid_credentials"
-
-
-def change_password(db: DbSession, user_id: UUID, current: str, new: str) -> str | None:
-    """Replace a password and drop every session.
-
-    Returns:
-        An error code, or None when the password changed.
-    """
-    user = db.get(AppUser, user_id)
-    if user is None:
-        return "invalid_credentials"
-    if not password_matches(user.password_hash, current):
-        return "invalid_credentials"
-    if new.casefold() == str(user.username).casefold():
-        return "password_is_username"
-    user.password_hash = hash_password(new)
-    db.commit()
-    drop_user_sessions(db, user_id)
-    return None
 
 
 def set_locale(db: DbSession, user_id: UUID, locale: str) -> UserView | None:

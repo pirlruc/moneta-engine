@@ -58,8 +58,10 @@ def skip_rows(db: DbSession, body: SkipBody, user_id: UUID, now: datetime) -> Ve
     return Verdict(200, None, {"status": "skipped", "count": len(rows)})
 
 
-def reopen_row(db: DbSession, row_id: UUID) -> Verdict:
+def reopen_row(db: DbSession, row_id: UUID, user_id: UUID, now: datetime) -> Verdict:
     """Return a skipped row to the inbox.
+
+    A pending row that names who decided about it is one a person reopened.
 
     Returns:
         The row, or a refusal.
@@ -71,8 +73,8 @@ def reopen_row(db: DbSession, row_id: UUID) -> Verdict:
         return Verdict(409, "conflict", {})
     row.status = "pending"
     row.skip_reason = None
-    row.decided_by = None
-    row.decided_at = None
+    row.decided_by = user_id
+    row.decided_at = now
     batch = db.get(ImportBatch, row.batch_id)
     if batch is not None and batch.status == "done":
         batch.status = "open"

@@ -120,7 +120,7 @@ def _one(db: DbSession, row: ImportRow, actor: _Actor) -> UUID | Verdict:
     refused = _parts(db, txn, drafts, row)
     if refused is not None:
         return refused
-    _claim_overlap(db, row, line, words)
+    _claim_overlap(db, row, line, words, txn.id)
     mirrored = _mirror(db, txn, words, line, actor)
     if isinstance(mirrored, Verdict):
         return mirrored
@@ -132,12 +132,14 @@ def _one(db: DbSession, row: ImportRow, actor: _Actor) -> UUID | Verdict:
     return txn.id
 
 
-def _claim_overlap(db: DbSession, row: ImportRow, line: _Amounts, words: _Text) -> None:
-    """Remove staged overlap rows once their line is registered."""
+def _claim_overlap(
+    db: DbSession, row: ImportRow, line: _Amounts, words: _Text, txn_id: UUID
+) -> None:
+    """Claim staged overlap rows once their line is registered."""
     proposal = row.proposal
     if proposal is None or proposal.get("source") != "legacy":
         return
-    claim(db, line.value, words.norm, line.amount)
+    claim(db, line.value, words.norm, line.amount, txn_id)
 
 
 def _selected(db: DbSession, body: BulkConfirm) -> list[ImportRow] | Verdict:
