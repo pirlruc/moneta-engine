@@ -160,7 +160,7 @@ def levantamento_row(cells: Cells) -> LegacySpendRow:
         description=cells.description(1),
         amount_minor=_spent(cells, 2),
         scope=_scope(cells, 3),
-        category=cells.optional_text(4),
+        category=cells.text(4),
         detail=cells.optional_text(5),
     )
 
@@ -177,7 +177,7 @@ def cartao_row(cells: Cells) -> LegacySpendRow:
         description=cells.description(3),
         amount_minor=_spent(cells, 4),
         scope=_scope(cells, 5),
-        category=cells.optional_text(6),
+        category=cells.text(6),
         detail=cells.optional_text(7),
         settlement_date=cells.optional_day(10),
     )

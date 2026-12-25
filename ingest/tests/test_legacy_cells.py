@@ -66,6 +66,7 @@ def test_a_bank_row_names_the_first_bad_column(
         (cash_row(description=""), "incomplete", "Descritivo"),
         (cash_row(amount="nope"), "bad_amount", "Montante"),
         (cash_row(category="A" * 81), "incomplete", "Categoria"),
+        (cash_row(category=None), "incomplete", "Categoria"),
         (cash_row(scope=""), "incomplete", "Tipo"),
     ],
 )
@@ -75,6 +76,12 @@ def test_a_withdrawal_row_names_the_first_bad_column(
     """The same holds for a withdrawal row."""
     row = Cells("tbLevantamento", 3, cells, LEVANTAMENTO.titles)
     assert _refusal(levantamento_row, row) == (code, column)
+
+
+def test_a_card_row_needs_a_category() -> None:
+    """A row without one would be left out, so it is refused and counted."""
+    row = Cells("tbCartão", 3, card_row(category=None), CARTAO.titles)
+    assert _refusal(cartao_row, row) == ("incomplete", "Categoria")
 
 
 def test_a_card_row_may_have_no_settlement() -> None:

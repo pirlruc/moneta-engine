@@ -39,8 +39,8 @@ def test_rows_after_the_cutoff_are_counted(session: Session) -> None:
 
 
 def test_spend_tables_are_part_of_the_category_check(session: Session) -> None:
-    """A card category is checked, and a blank cash category is ignored."""
-    cash = (cash_row(category=None),)
+    """Cash and card categories are checked before anything is stored."""
+    cash = (cash_row(),)
     card = (card_row(1.5),)
     book = read(movement_book((line("RARO TESTE"),), cash, card))
     outcome = dry_run(session, book, {}, None)
