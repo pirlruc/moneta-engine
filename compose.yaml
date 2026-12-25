@@ -66,8 +66,9 @@ services:
       MONETA_IDENTIFIER_KEY: ${MONETA_IDENTIFIER_KEY:?set MONETA_IDENTIFIER_KEY}
       # Inside the container. The port below is published on the loopback of the host only.
       MONETA_BIND_HOST: 0.0.0.0
-      # A reverse proxy that ends TLS and sets X-Forwarded-For stands in front of the port.
-      MONETA_TRUSTED_PROXY: "true"
+      # The addresses of the reverse proxy that ends TLS. A proxy on this host reaches the
+      # published port from the gateway of the edge network, which is the default.
+      MONETA_TRUSTED_PROXIES: ${MONETA_TRUSTED_PROXIES:-${MONETA_EDGE_GATEWAY:-172.31.250.1}}
     depends_on:
       db:
         condition: service_healthy
@@ -115,7 +116,12 @@ networks:
   # Nothing on this network reaches outside the host.
   backend:
     internal: true
+  # A fixed range, so that the address a proxy on this host comes from is known.
   edge:
+    ipam:
+      config:
+        - subnet: ${MONETA_EDGE_SUBNET:-172.31.250.0/24}
+          gateway: ${MONETA_EDGE_GATEWAY:-172.31.250.1}
 
 volumes:
   db-data:

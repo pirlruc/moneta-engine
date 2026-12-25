@@ -18,6 +18,13 @@ MONETA_IDENTIFIER_KEY="$(secret)"
 # Any free port.
 MONETA_PORT=0
 export MONETA_IMAGE MONETA_DB_PASSWORD MONETA_SESSION_SECRET MONETA_IDENTIFIER_KEY MONETA_PORT
+# A range of its own, so that a running product on this host keeps its network.
+range="10.$(($$ % 200 + 20)).$(($$ % 250))"
+MONETA_EDGE_SUBNET="${range}.0/24"
+MONETA_EDGE_GATEWAY="${range}.1"
+export MONETA_EDGE_SUBNET MONETA_EDGE_GATEWAY
+# Nothing from the shell of the caller: the compose file derives the proxy from the gateway.
+unset MONETA_TRUSTED_PROXIES
 
 docker image inspect "${MONETA_IMAGE}" >/dev/null
 
@@ -127,6 +134,13 @@ sign_in ada "${FIRST}" 200
 me ada 200
 request 200 /api/v1/ready -H "Cookie: $(cat "${WORK}/cookie-ada")"
 sign_in bia "${FIRST}" 200
+# A proxy on this host is believed: an unlisted peer that sends the header is logged.
+request 200 /api/v1/auth/me -H "Cookie: $(cat "${WORK}/cookie-ada")" -H 'X-Forwarded-For: 203.0.113.7'
+request 401 /api/v1/auth/login -H 'X-Forwarded-For: 203.0.113.7' -H 'Content-Type: application/json' \
+	--data '{"username":"nobody","password":"not the password"}'
+dc logs --no-color api >"${WORK}/out" 2>&1
+! grep -q forwarded_header_ignored "${WORK}/out" || fail "the gateway is not a trusted proxy"
+echo "ok trusted proxy"
 dc exec -T worker moneta worker --check || fail "worker --check in the worker"
 echo "ok 0 worker --check"
 expect 1 worker_not_alive run worker --check
