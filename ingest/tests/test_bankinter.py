@@ -63,3 +63,12 @@ def test_random_bytes_are_rejected(data: bytes) -> None:
     """Bytes that are not this workbook raise a parse error."""
     with pytest.raises(ParseError):
         parse_bankinter_xls(data)
+
+
+@pytest.mark.parametrize("dash", ["-", " - ", "--"])
+def test_a_cell_of_dashes_is_an_absent_value(dash: str) -> None:
+    """A line with no foreign amount has dashes in the three exchange columns."""
+    row = ["02-01-2024", "02-01-2024", "COMPRA LOJA TESTE", dash, -1.5, "EUR", 8.5, dash, dash]
+    line = parse_bankinter_xls(_workbook([row])).lines[0]
+    assert (line.original_amount_minor, line.original_currency, line.fx_rate) == (None, None, None)
+    assert line.balance_after_minor == 850

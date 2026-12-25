@@ -317,7 +317,7 @@ def _original(sheet: _Sheet, row: int, col: int) -> tuple[int | None, str | None
     Returns:
         The minor units and the currency, or a pair of None.
     """
-    found = parse_or_none(_text(sheet, row, col), parse_original, row + 1, "original_amount")
+    found = parse_or_none(_optional(sheet, row, col), parse_original, row + 1, "original_amount")
     if found is None:
         return None, None
     return found
@@ -344,7 +344,7 @@ def _rate(sheet: _Sheet, row: int, col: int) -> Decimal | None:
     Returns:
         The rate, or None.
     """
-    return parse_or_none(_text(sheet, row, col), parse_fx, row + 1, "fx_rate")
+    return parse_or_none(_optional(sheet, row, col), parse_fx, row + 1, "fx_rate")
 
 
 def _required_minor(sheet: _Sheet, row: int, col: int, column: str) -> int:
@@ -388,10 +388,20 @@ def _minor_value(sheet: _Sheet, row: int, col: int) -> int | None:
         return None
     if kind == _CELL_NUMBER:
         return minor_from_number(sheet.cell_value(row, col))
-    text = _text(sheet, row, col)
+    text = _optional(sheet, row, col)
     if text == "":
         return None
     return parse_minor(text, decimal=",", thousands=".")
+
+
+def _optional(sheet: _Sheet, row: int, col: int) -> str:
+    """Return the text of a cell that may be absent. The export writes dashes for that.
+
+    Returns:
+        The text, or an empty string for a blank cell or a cell of dashes.
+    """
+    text = _text(sheet, row, col)
+    return "" if set(text) <= {"-"} else text
 
 
 def _text(sheet: _Sheet, row: int, col: int) -> str:
