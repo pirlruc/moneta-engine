@@ -6,9 +6,10 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
-from alembic.script import ScriptDirectory
+from alembic.script import Script, ScriptDirectory
 from sqlalchemy import create_engine
 
+from migration_support import RELEASED as _RELEASED
 from migration_support import Scratch, scratch_database
 
 __all__ = ["scratch_database"]
@@ -42,3 +43,19 @@ def test_a_connection_of_the_caller_is_used(
         assert MigrationContext.configure(connection).get_current_revision() == head
     engine.dispose()
     assert scratch_database.values("SELECT version_num FROM alembic_version") == [head]
+
+
+def test_every_new_revision_limits_its_lock_wait() -> None:
+    """A statement that waits for a lock without a limit blocks every later query (SQL-MIG-002)."""
+    scripts = ScriptDirectory.from_config(Config(str(_ROOT / "alembic.ini")))
+    newer = [
+        item for item in scripts.walk_revisions(_RELEASED, "head") if item.revision != _RELEASED
+    ]
+    unlimited = [item.revision for item in newer if "lock_timeout = '5s'" not in _source(item)]
+    assert newer
+    assert not unlimited
+
+
+def _source(revision: Script) -> str:
+    """The text of one revision file."""
+    return Path(revision.path).read_text(encoding="utf-8")

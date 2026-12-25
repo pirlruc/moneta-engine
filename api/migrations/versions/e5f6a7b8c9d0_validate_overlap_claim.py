@@ -17,6 +17,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     """Check the rows against the key."""
+    op.execute("SET LOCAL lock_timeout = '5s'")
     op.execute(
         "ALTER TABLE legacy_overlap VALIDATE CONSTRAINT fk_legacy_overlap_claimed_txn_id_txn"
     )
