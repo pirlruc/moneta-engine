@@ -195,7 +195,13 @@ def _add_write(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) ->
         Returns:
             The row, or a problem response.
         """
-        return _act(request, settings, open_db, now, lambda db, user: reopen_row(db, row_id))
+        return _act(
+            request,
+            settings,
+            open_db,
+            now,
+            lambda db, user: reopen_row(db, row_id, user, now()),
+        )
 
 
 def _act(

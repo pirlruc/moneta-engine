@@ -24,6 +24,7 @@ from moneta.models import (
     TxnLink,
 )
 from moneta.reading import day_of
+from moneta.staging.decide import waiting_rows
 from moneta.staging.provenance import provenance_of
 from moneta_contracts.api import AllocationDraft
 
@@ -151,7 +152,7 @@ def _mirror(db: DbSession, txn: Txn, words: _Text, line: _Amounts, actor: _Actor
         amount_minor=abs(line.amount),
         currency=words.currency,
         fingerprint=hashlib.sha256(txn.fingerprint + b"mirror").digest(),
-        occurrence=0,
+        occurrence=txn.occurrence,
         confirmed_by=actor.user_id,
         confirmed_at=actor.now,
         created_at=actor.now,
@@ -217,7 +218,7 @@ def _txn(db: DbSession, row: ImportRow, words: _Text, line: _Amounts, actor: _Ac
         currency=words.currency,
         balance_after_minor=line.balance,
         fingerprint=row.fingerprint,
-        occurrence=row.occurrence,
+        occurrence=_occurrence(db, account_id, row),
         original_amount_minor=_integer(row.parsed.get("original_amount_minor")),
         original_currency=_string(row.parsed.get("original_currency")),
         fx_rate=_rate(row.parsed.get("fx_rate")),
@@ -226,6 +227,29 @@ def _txn(db: DbSession, row: ImportRow, words: _Text, line: _Amounts, actor: _Ac
         created_at=actor.now,
         updated_at=actor.now,
     )
+
+
+def _occurrence(db: DbSession, account_id: UUID, row: ImportRow) -> int:
+    """Choose the rank of a line among the equal lines of its account.
+
+    Only a row that a person reopened can meet its own rank again. It then takes the next one
+    that neither a registered line nor a waiting row holds.
+
+    Returns:
+        The occurrence to register.
+    """
+    if row.decided_by is None:
+        return row.occurrence
+    registered = select(Txn.occurrence).where(
+        Txn.account_id == account_id,
+        Txn.fingerprint == row.fingerprint,
+    )
+    waiting = waiting_rows(account_id).where(
+        ImportRow.fingerprint == row.fingerprint,
+        ImportRow.id != row.id,
+    )
+    taken = {*db.scalars(registered), *(other.occurrence for other in db.scalars(waiting))}
+    return row.occurrence if row.occurrence not in taken else max(taken) + 1
 
 
 def _integer(value: object) -> int | None:

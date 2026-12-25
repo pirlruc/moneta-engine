@@ -10,12 +10,17 @@ from moneta.http import Clock, Opener, commit, require_user
 from moneta.jobs.refresh import refresh_batch
 from moneta.routes.upload import add_upload_route
 from moneta.settings import Settings
-from moneta.staging.stage import revert_batch
+from moneta.staging.revert import revert_batch
 from moneta_ingest.bankinter_xls import install as install_xls
 from moneta_ingest.cetelem_pdf import install as install_pdf
 from moneta_ingest.generic_csv import parse_bankinter_csv
 from moneta_ingest.registry import register
 from moneta_ingest.sniff import FileKind
+
+_REFUSALS = {
+    "missing": (404, "not_found", "Not found."),
+    "edited": (409, "edited_after_confirm", "A confirmed line was edited."),
+}
 
 
 def add_import_routes(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
@@ -36,21 +41,25 @@ def _add_revert(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         """Discard the inbox rows and this batch's registered lines.
 
         Returns:
-            The reverted batch, or a refusal.
+            The reverted batch with what changed elsewhere, or a refusal.
         """
         if isinstance(user := require_user(request, open_db, settings, now), JSONResponse):
             return user
         del user
         with open_db() as db:
             result = revert_batch(db, batch_id, force=force, now=now())
-            if result == "missing":
-                return problem(404, "not_found", "Not found.")
-            if result == "edited":
-                return problem(409, "edited_after_confirm", "A confirmed line was edited.")
+            if isinstance(result, str):
+                return problem(*_REFUSALS[result])
             refused = commit(db)
         if refused is not None:
             return problem(409, "conflict", "That value is already in use.")
-        return finish(JSONResponse({"id": str(batch_id), "status": "reverted"}))
+        body = {
+            "id": str(batch_id),
+            "status": "reverted",
+            "unlinked_count": result.unlinked,
+            "reopened_count": result.reopened,
+        }
+        return finish(JSONResponse(body))
 
 
 def _add_reclassify(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:

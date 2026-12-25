@@ -21,7 +21,7 @@ from moneta.staging.bodies import ConfirmBody, ProposalEdit, SkipBody
 from moneta.staging.confirm import confirm_one
 from moneta.staging.inbox import edit_row, skip_rows
 from moneta.staging.ledger import Verdict
-from moneta.staging.stage import revert_batch
+from moneta.staging.revert import Reverted, revert_batch
 from moneta_classify.pipeline_types import PipelineLine, PipelineProposal
 from rule_lifecycle_support import _rule
 from staging_flow import _pending, _stage
@@ -170,7 +170,7 @@ def test_a_revert_waits_for_a_confirm(account: tuple[TestClient, str]) -> None:
 
         rival = _while_confirming(inbox, revert)
         assert rival.blocked
-        assert rival.join() is None
+        assert rival.join() == Reverted()
         assert _registered(inbox.batch_id) == ("reverted", 0)
 
 
@@ -188,7 +188,7 @@ def test_a_revert_waits_for_an_upload(account: tuple[TestClient, str]) -> None:
             db.commit()
         engine.dispose()
         assert rival.blocked
-        assert rival.join() is None
+        assert rival.join() == Reverted()
 
 
 def _while_confirming(inbox: Inbox, action: Callable[[DbSession], object]) -> Rival:
