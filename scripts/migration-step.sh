@@ -9,6 +9,8 @@ set -euo pipefail
 : "${CURRENT_TREE:?CURRENT_TREE names the current tree}"
 UV="${CURRENT_TREE}/.uv-venv/bin/uv"
 ROWS="${CURRENT_TREE}/scripts/migration_rows.py"
+# The tree of an old release has no .python-version, and uv would then take the newest Python.
+export UV_PYTHON=3.13
 export DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://moneta:moneta@127.0.0.1:54329/moneta_migration}"
 
 # Runs in the current tree, so a tree from an old release needs none of the helper files.
