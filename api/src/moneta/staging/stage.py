@@ -315,6 +315,7 @@ def _row(
         batch_id=batch_id,
         row_no=line.row_no,
         parsed=_parsed(line, norm),
+        value_date=line.value_date,
         fingerprint=norm.fingerprint,
         occurrence=norm.occurrence,
         duplicate_of_txn_id=fate.duplicate_of_txn_id,

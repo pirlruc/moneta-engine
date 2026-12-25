@@ -3,7 +3,7 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import BigInteger, CheckConstraint, Date, Index, Integer, Text
+from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Index, Integer, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from moneta.models.base import Base, uuid_pk
@@ -31,3 +31,5 @@ class LegacyOverlap(Base):
     scope_label: Mapped[str] = mapped_column(Text)
     row_no: Mapped[int] = mapped_column(Integer)
     source: Mapped[str] = mapped_column(Text)
+    # No index: the table holds only the rows after the cut-over.
+    claimed_txn_id: Mapped[UUID | None] = mapped_column(ForeignKey("txn.id", ondelete="SET NULL"))

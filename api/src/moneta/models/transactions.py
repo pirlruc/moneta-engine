@@ -39,7 +39,15 @@ class Txn(Base):
         CheckConstraint(f"txn_type in ({_TXN_TYPES})", name="txn_type"),
         UniqueConstraint("account_id", "fingerprint", "occurrence"),
         Index("ix_txn_account_id_value_date", "account_id", "value_date"),
-        Index("ix_txn_merchant_key", "merchant_key"),
+        Index("ix_txn_value_date_id", text("value_date DESC"), text("id DESC")),
+        Index(
+            "ix_txn_merchant_key_value_date_id",
+            "merchant_key",
+            text("value_date DESC"),
+            text("id DESC"),
+        ),
+        Index("ix_txn_batch_id", "batch_id"),
+        Index("ix_txn_statement_id", "statement_id"),
         Index(
             "ix_txn_description_norm_trgm",
             "description_norm",
@@ -87,6 +95,7 @@ class TxnLink(Base):
         ),
         CheckConstraint("created_by in ('auto', 'manual')", name="created_by"),
         UniqueConstraint("from_txn_id", "link_type"),
+        Index("ix_txn_link_to_txn_id", "to_txn_id"),
     )
 
     id: Mapped[UUID] = uuid_pk()

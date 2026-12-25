@@ -47,6 +47,7 @@ class Rule(Base):
             name="rule_archived_has_no_priority",
         ),
         UniqueConstraint("priority", deferrable=True, initially="DEFERRED"),
+        Index("ix_rule_created_from_txn_id", "created_from_txn_id"),
     )
 
     id: Mapped[UUID] = uuid_pk()

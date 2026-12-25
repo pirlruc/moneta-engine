@@ -51,6 +51,7 @@ class ReclassifyItem(Base):
     """The before and after of one line in a reclassify run."""
 
     __tablename__ = "reclassify_item"
+    __table_args__ = (Index("ix_reclassify_item_txn_id", "txn_id"),)
 
     run_id: Mapped[UUID] = mapped_column(
         ForeignKey("reclassify_run.id", ondelete="CASCADE"), primary_key=True
@@ -75,6 +76,9 @@ class ModelRun(Base):
     """One trained classifier. At most one row is active."""
 
     __tablename__ = "model_run"
+    __table_args__ = (
+        Index("uq_model_run_active", "active", unique=True, postgresql_where=text("active")),
+    )
 
     id: Mapped[UUID] = uuid_pk()
     version: Mapped[str] = mapped_column(Text, unique=True)
@@ -95,6 +99,12 @@ class Job(Base):
             name="status",
         ),
         Index("ix_job_status_run_after", "status", "run_after"),
+        Index(
+            "uq_job_dedupe_key_queued",
+            "dedupe_key",
+            unique=True,
+            postgresql_where=text("status = 'queued'"),
+        ),
     )
 
     id: Mapped[UUID] = uuid_pk()
@@ -107,3 +117,6 @@ class Job(Base):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error_code: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = timestamp_now()
+    dedupe_key: Mapped[str | None] = mapped_column(Text)
+    claim_token: Mapped[UUID | None]
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

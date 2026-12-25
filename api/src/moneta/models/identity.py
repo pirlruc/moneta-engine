@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     LargeBinary,
     Text,
     text,
@@ -38,6 +39,10 @@ class Session(Base):
     """A server session. The raw token is never stored."""
 
     __tablename__ = "session"
+    __table_args__ = (
+        Index("ix_session_user_id", "user_id"),
+        Index("ix_session_expires_at", "expires_at"),
+    )
 
     token_hash: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("app_user.id"))
@@ -52,6 +57,7 @@ class AuditLog(Base):
     """One recorded change. The diff must not contain secrets or file bytes."""
 
     __tablename__ = "audit_log"
+    __table_args__ = (Index("ix_audit_log_entity_entity_id", "entity", "entity_id"),)
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     at: Mapped[datetime] = timestamp_now()

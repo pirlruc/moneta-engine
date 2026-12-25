@@ -145,3 +145,5 @@ def _clear(db: DbSession) -> None:
     stmt = select(ModelRun).where(ModelRun.active.is_(True))
     for row in db.scalars(stmt):
         row.active = False
+    # One flush writes rows in id order, and the unique index refuses a second active row.
+    db.flush()
