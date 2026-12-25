@@ -14,6 +14,9 @@ cd "${ROOT}"
 CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/moneta-engine-ci"
 LOGS="${CACHE}/logs"
 mkdir -p "${LOGS}"
+# Two worktrees share the test server, the image name, and the memory, so one gate runs at a time.
+exec 9>"${CACHE}/lock"
+flock 9
 
 GITLEAKS_IMAGE=ghcr.io/gitleaks/gitleaks@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
 IMAGE=moneta-engine:local
@@ -102,14 +105,15 @@ pylint_gate() {
 
 density_gates() {
 	# The High tier of pydevops: complexity, maintainability, Any, and issues for each 1000 lines.
+	# The shared workflow reads every Python file, the scripts included. It has no submodules.
 	reports="${CACHE}/reports"
 	mkdir -p "${reports}"
-	uv run --no-sync mypy . --exclude '(\.devops|\.venv|docs/guardrails|scripts/|\.github)' --any-exprs-report "${reports}/mypy"
+	uv run --no-sync mypy . --exclude '(\.devops|\.venv|\.cache|docs/guardrails|\.github/scaffold)' --any-exprs-report "${reports}/mypy"
 	PYTHONPATH=api/tests uv run --no-sync pylint contracts ingest classify api --output-format=json --exit-zero >"${reports}/pylint.json"
 	uv run --no-sync radon cc contracts ingest classify api -s -j >"${reports}/cc.json"
 	uv run --no-sync radon mi contracts ingest classify api -s -j >"${reports}/mi.json"
 	CC_MAX="$(python3 scripts/read-threshold.py docs/guardrails/python/profile.thresholds.yml max_cyclomatic_complexity)" \
-		python3 scripts/check-quality-density.py "${reports}"
+		uv run --no-sync python scripts/check-quality-density.py "${reports}"
 }
 
 test_gates() {
@@ -131,6 +135,15 @@ image_gates() {
 	DOCKLE_ACCEPT_FILES=settings.py bash "${CONTAINER}/scripts/check-container-local.sh" \
 		--dockerfile "${ROOT}/Dockerfile" --context "${ROOT}" --size-class application \
 		--image "${IMAGE}" --structure-test "${ROOT}/container-structure-test.yml"
+	# The step above scans only the language packages. The scan job also reads the packages of the
+	# distribution, so scan them here as well.
+	scan="$(mktemp -d)"
+	daemon="${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}"
+	tools="${XDG_CACHE_HOME:-${HOME}/.cache}/containerdevops-local/tools/.local/bin"
+	export PATH="${tools}:${PATH}" IMAGE RESULTS_DIR="${scan}" PKG_TYPES=os,library SEV=high
+	DOCKER_HOST="${daemon}" bash "${CONTAINER}/scripts/scan-image.sh" syft
+	bash "${CONTAINER}/scripts/scan-image.sh" grype
+	rm -rf "${scan}"
 }
 
 workflow_lint() {

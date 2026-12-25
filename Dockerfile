@@ -23,6 +23,13 @@ RUN mkdir -p /rootfs/etc/apk /rootfs/tmp \
     && printf 'root:x:0:\nmoneta:x:10001:\n' > /rootfs/etc/group \
     && chmod 1777 /rootfs/tmp
 
+# Python links SQLite only for its sqlite3 module, which nothing here imports. SQLite has open
+# advisories with no fixed package, so its files, the module, and the package record all go.
+RUN find /rootfs -name '*sqlite*' -prune -exec rm -rf {} + \
+    && awk 'BEGIN { RS = ""; ORS = "\n\n" } !/(^|\n)P:sqlite-libs(\n|$)/' \
+        /rootfs/usr/lib/apk/db/installed > /tmp/installed \
+    && mv /tmp/installed /rootfs/usr/lib/apk/db/installed
+
 WORKDIR /src
 COPY pyproject.toml uv.lock ./
 COPY contracts contracts

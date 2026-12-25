@@ -44,6 +44,14 @@ commandTests:
                 if mode & 0o6000:
                     bad.append(path)
         sys.exit(1 if bad else 0)
+  - name: "no file or module of SQLite in the system root"
+    command: "/opt/moneta/.venv/bin/python"
+    args:
+      - "-c"
+      - |
+        import importlib.util, pathlib, sys
+        found = [str(path) for path in pathlib.Path("/usr").rglob("*sqlite*")]
+        sys.exit(1 if found or importlib.util.find_spec("_sqlite3") else 0)
 fileExistenceTests:
   - name: "entrypoint"
     path: "/opt/moneta/bin/moneta"
