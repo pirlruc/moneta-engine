@@ -5,7 +5,8 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session as DbSession
 
-from moneta.jobs.worker import run_once
+from moneta.jobs.nightly import run_nightly
+from moneta.jobs.worker import run_once, warm_up
 from moneta.migration.command import migrate
 from moneta.reports.command import parity
 
@@ -19,8 +20,10 @@ def main(argv: Sequence[str], db: DbSession, now: datetime) -> int:
         user is missing.
     """
     if tuple(argv) == ("worker",):
-        run_once(db, now)
+        run_nightly(db, now)
         db.commit()
+        warm_up(db, now)
+        run_once(db, now)
         return 0
     if argv and argv[0] == "migrate-legacy":
         return migrate(tuple(argv[1:]), db, now)
