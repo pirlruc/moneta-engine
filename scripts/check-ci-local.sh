@@ -3,8 +3,8 @@
 # commits, in parts that share no file or port. A job that cannot run here prints
 # `skipped: <job> (reason)`, and the run fails when a job below is neither run nor named.
 # The first marker is the jobs of ci.yml (GS-CI-008). The second is the jobs of the other workflows.
-# ci-jobs: python-quality dead-code required
-# other-jobs: openapi-diff docs policy pins scaffold-verify threshold-drift suppressions migration image-guard lint build scan publish cleanup version-preflight version supply-chain images release release-digests dependency-review codeql scorecard published-image deviation-reminder eol-watch
+# ci-jobs: python-quality dead-code
+# other-jobs: required openapi-diff docs policy pins scaffold-verify threshold-drift suppressions migration image-guard lint build scan publish cleanup version-preflight version supply-chain images release release-digests dependency-review codeql scorecard published-image deviation-reminder eol-watch
 set -eu
 
 ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
