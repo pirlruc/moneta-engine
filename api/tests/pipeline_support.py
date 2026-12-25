@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 from auth_support import database_url
 from import_support import _upload
@@ -138,12 +139,12 @@ def _relabelled(
 
 
 def session() -> Session:
-    """Open a database session on an engine of its own.
+    """Open a database session that closes its connection with it.
 
     Returns:
         The session.
     """
-    return Session(create_engine(database_url()))
+    return Session(create_engine(database_url(), poolclass=NullPool))
 
 
 def confirmed(

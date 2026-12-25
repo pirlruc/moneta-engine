@@ -1,92 +1,78 @@
 """Turn staged overlap rows into the allocations a new line should confirm."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from moneta.migration.apply import summing_rows
+from moneta.migration.apply import matching_rows
 from moneta.migration.curate import scope_role
 from moneta.models import Category, LegacyLabelMap, LegacyOverlap, Scope, Subcategory, Tag
-
-
-@dataclass(frozen=True)
-class _Names:
-    """The codes a workbook label can name."""
-
-    scopes: dict[str, str]
-    categories: dict[str, str]
-    details: dict[tuple[str, str], tuple[str, list[str]]]
 
 
 def carried_many(
     db: DbSession,
     wanted: Sequence[tuple[date, str, int]],
 ) -> list[list[dict[str, object]] | None]:
-    """Return, for each line, legacy allocations when staged rows sum to it.
+    """Ask for the carried labels of many lines at once.
+
+    One query finds the days and descriptions that have staged rows, and only those lines
+    are looked at again.
 
     Args:
         db: The session.
         wanted: The value date, description, and amount of each line.
 
     Returns:
-        The parts of each line, or None when nothing matches or a label cannot be resolved.
+        What `carried_parts` says for each line.
     """
-    stmt = (
-        select(LegacyOverlap)
-        .where(
-            LegacyOverlap.value_date.in_({day for day, _, _ in wanted}),
-            LegacyOverlap.claimed_txn_id.is_(None),
-        )
-        .order_by(LegacyOverlap.row_no, LegacyOverlap.amount_minor)
+    stmt = select(LegacyOverlap.value_date, LegacyOverlap.description_norm).where(
+        LegacyOverlap.value_date.in_({day for day, _, _ in wanted}),
+        LegacyOverlap.claimed_txn_id.is_(None),
     )
-    staged: dict[tuple[date, str], list[LegacyOverlap]] = {}
-    for row in db.scalars(stmt):
-        staged.setdefault((row.value_date, row.description_norm), []).append(row)
-    if not staged:
-        return [None] * len(wanted)
-    names = _names(db)
+    staged = set(db.execute(stmt).all())
     return [
-        _carried(names, tuple(staged.get((day, norm), ())), amount) for day, norm, amount in wanted
+        carried_parts(db, day, norm, amount) if (day, norm) in staged else None
+        for day, norm, amount in wanted
     ]
 
 
-def _carried(
-    names: _Names,
-    rows: tuple[LegacyOverlap, ...],
+def carried_parts(
+    db: DbSession,
+    value_date: date,
+    norm: str,
     amount_minor: int,
 ) -> list[dict[str, object]] | None:
-    """Label one line from the rows of its day and description.
+    """Return legacy allocations when staged rows sum to the line.
 
     Returns:
-        The parts, or None.
+        The parts, or None when nothing matches or a label cannot be resolved.
     """
-    chosen = summing_rows(rows, amount_minor) if rows else None
-    if chosen is None:
+    rows = matching_rows(db, value_date, norm, amount_minor)
+    if rows is None:
         return None
     ready: list[dict[str, object]] = []
-    for row in chosen:
-        part = _part(names, row)
+    for row in rows:
+        part = _part(db, row)
         if part is None:
             return None
         ready.append(part)
     return ready
 
 
-def _part(names: _Names, row: LegacyOverlap) -> dict[str, object] | None:
+def _part(db: DbSession, row: LegacyOverlap) -> dict[str, object] | None:
     """Build one allocation. An unknown scope or category carries nothing.
 
     Returns:
         The allocation, or None when the row cannot be labelled.
     """
-    scope = _scope_code(names, row.scope_label)
-    category = names.categories.get(row.legacy_category)
+    scope = _scope_code(db, row.scope_label)
+    category = _category_code(db, row.legacy_category)
     if scope is None or category is None:
         return None
-    sub, tags = names.details.get((row.legacy_category, row.legacy_label or ""), (None, []))
+    sub, tags = _detail(db, row)
     return {
         "amount_minor": row.amount_minor,
         "note": None,
@@ -99,7 +85,7 @@ def _part(names: _Names, row: LegacyOverlap) -> dict[str, object] | None:
     }
 
 
-def _scope_code(names: _Names, label: str) -> str | None:
+def _scope_code(db: DbSession, label: str) -> str | None:
     """Return the scope code a workbook label names.
 
     Returns:
@@ -108,42 +94,57 @@ def _scope_code(names: _Names, label: str) -> str | None:
     role = scope_role(label)
     if role == "joint":
         return "joint"
-    return names.scopes.get(label) if role == "personal" else None
+    if role != "personal":
+        return None
+    return db.scalars(select(Scope.code).where(Scope.legacy_label == label)).first()
 
 
-def _names(db: DbSession) -> _Names:
-    """Read the workbook names of scopes, categories, and details.
-
-    Returns:
-        The lookups.
-    """
-    scopes = db.execute(
-        select(Scope.legacy_label, Scope.code).where(Scope.legacy_label.is_not(None))
-    )
-    categories = db.execute(
-        select(Category.legacy_name, Category.code).where(Category.legacy_name.is_not(None))
-    )
-    return _Names(
-        {str(label): code for label, code in scopes},
-        {str(name): code for name, code in categories},
-        _details(db),
-    )
-
-
-def _details(db: DbSession) -> dict[tuple[str, str], tuple[str, list[str]]]:
-    """Read the curated details.
+def _category_code(db: DbSession, name: str) -> str | None:
+    """Return the category code for a legacy category name.
 
     Returns:
-        The subcategory code and tag names of each mapped detail.
+        The code, or None when the name is unknown.
     """
-    tags: dict[UUID, str] = dict(db.execute(select(Tag.id, Tag.name)).tuples().all())
-    stmt = select(LegacyLabelMap, Subcategory.code).join(
-        Subcategory, Subcategory.id == LegacyLabelMap.subcategory_id
+    return db.scalars(select(Category.code).where(Category.legacy_name == name)).first()
+
+
+def _detail(db: DbSession, row: LegacyOverlap) -> tuple[str | None, list[str]]:
+    """Return the mapped subcategory code and tag names.
+
+    Returns:
+        No subcategory when the row has no detail or the map was cleared.
+    """
+    if row.legacy_label is None:
+        return None, []
+    mapped = _map(db, row.legacy_category, row.legacy_label)
+    if mapped is None or mapped.subcategory_id is None:
+        return None, []
+    code = db.scalars(select(Subcategory.code).where(Subcategory.id == mapped.subcategory_id)).one()
+    return code, _names(db, list(mapped.tag_ids))
+
+
+def _map(db: DbSession, category: str, label: str) -> LegacyLabelMap | None:
+    """Return the stored map for one detail.
+
+    Returns:
+        The map, or None when this detail was not curated.
+    """
+    stmt = select(LegacyLabelMap).where(
+        LegacyLabelMap.legacy_category == category,
+        LegacyLabelMap.legacy_label == label,
     )
-    return {
-        (row.legacy_category, row.legacy_label): (
-            code,
-            [tags[tag_id] for tag_id in row.tag_ids if tag_id in tags],
-        )
-        for row, code in db.execute(stmt)
-    }
+    return db.scalars(stmt).first()
+
+
+def _names(db: DbSession, tag_ids: list[UUID]) -> list[str]:
+    """Return the tag names that still exist.
+
+    Returns:
+        The names, skipping an id that was removed.
+    """
+    names: list[str] = []
+    for tag_id in tag_ids:
+        name = db.scalars(select(Tag.name).where(Tag.id == tag_id)).first()
+        if isinstance(name, str):
+            names.append(name)
+    return names
