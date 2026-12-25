@@ -1,6 +1,5 @@
 """Scope changes and linked fees. A fee follows its parent."""
 
-
 from fastapi.testclient import TestClient
 
 from import_support import _household, _object

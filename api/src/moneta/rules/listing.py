@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.sql import Select
 
 from moneta.models import Rule, RuleLint
+from moneta.reading import uuid_of
 
 _ORIGINS = frozenset({"manual", "from_transaction", "suggestion", "imported"})
 _BAD = object()
@@ -36,7 +37,7 @@ def from_query(params: Mapping[str, str]) -> RuleFilter | None:
     archived = _bool(params, "archived")
     if enabled is _BAD or archived is _BAD:
         return None
-    group = _uuid(params.get("group_id"))
+    group = uuid_of(params.get("group_id"))
     if "group_id" in params and group is None:
         return None
     return RuleFilter(
@@ -119,20 +120,6 @@ def _bool(params: Mapping[str, str], name: str) -> bool | None | object:
     if raw == "false":
         return False
     return _BAD
-
-
-def _uuid(raw: str | None) -> UUID | None:
-    """Read an optional UUID.
-
-    Returns:
-        The id, or None.
-    """
-    if raw is None:
-        return None
-    try:
-        return UUID(raw)
-    except ValueError:
-        return None
 
 
 def _like(text: str) -> str:

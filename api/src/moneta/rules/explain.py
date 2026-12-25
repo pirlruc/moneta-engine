@@ -10,15 +10,12 @@ from moneta.ledger.outcome import Outcome
 from moneta.models import Account, Allocation, Rule, Txn, TxnLink
 from moneta.rules.check import action_json
 from moneta.rules.explain_history import history_of, inactive_higher
-from moneta.rules.facts import sign_of, txn_line
+from moneta.rules.facts import pipeline_line, txn_line
 from moneta.rules.sources import compile_active
 from moneta.staging.stage import scope_code
-from moneta_classify.link_model import FxTrace, LineKey, LinkLine
 from moneta_classify.model import score_model
 from moneta_classify.pipeline_rows import as_sample
-from moneta_classify.pipeline_types import PipelineLine
 from moneta_classify.rule_eval import RuleResult, evaluate
-from moneta_contracts.enums import TxnType
 
 
 def explain_txn(db: DbSession, txn_id: UUID) -> Outcome:
@@ -84,9 +81,11 @@ def _rule(result: RuleResult) -> dict[str, object] | None:
     trace = result.trace or ()
     leaves: list[dict[str, object]] = []
     for item in trace:
-        leaves.append(
-            {"rule_id": item.rule_id, "matched": item.matched, "failed": list(item.failed)}
-        )
+        leaves.append({
+            "rule_id": item.rule_id,
+            "matched": item.matched,
+            "failed": list(item.failed),
+        })
     return {
         "id": result.decided_by,
         "version": result.version,
@@ -126,17 +125,7 @@ def _model(txn: Txn, kind: str, scope: str) -> dict[str, object] | None:
     model = current()
     if model is None:
         return None
-    sign = sign_of(txn.amount_minor)
-    link = LinkLine(
-        str(txn.id),
-        LineKey(str(txn.account_id), txn.merchant_key),
-        txn.value_date,
-        txn.description_norm,
-        TxnType(txn.txn_type),
-        txn.amount_minor,
-        FxTrace(txn.original_currency),
-    )
-    scored = score_model(model, (as_sample(PipelineLine(link, sign, kind, scope)),))
+    scored = score_model(model, (as_sample(pipeline_line(txn, kind, scope)),))
     if not scored:
         return None
     head = scored[0]

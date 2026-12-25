@@ -4,7 +4,10 @@ from dataclasses import dataclass
 from datetime import date
 
 from moneta.models import Txn
+from moneta_classify.link_model import FxTrace, LineKey, LinkLine
+from moneta_classify.pipeline_types import PipelineLine
 from moneta_classify.rule_line import LineAccount, LineText, RuleLine
+from moneta_contracts.enums import TxnType
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,24 @@ def txn_line(txn: Txn, kind: str) -> RuleLine:
         txn.original_currency,
         txn.value_date,
     )
+
+
+def pipeline_line(txn: Txn, kind: str, scope: str) -> PipelineLine:
+    """Build the facts the classification pipeline reads from a registered line.
+
+    Returns:
+        The line. Nothing is written.
+    """
+    link = LinkLine(
+        str(txn.id),
+        LineKey(str(txn.account_id), txn.merchant_key),
+        txn.value_date,
+        txn.description_norm,
+        TxnType(txn.txn_type),
+        txn.amount_minor,
+        FxTrace(txn.original_currency),
+    )
+    return PipelineLine(link, sign_of(txn.amount_minor), kind, scope)
 
 
 def staged_of(payload: dict[str, object]) -> Staged | None:

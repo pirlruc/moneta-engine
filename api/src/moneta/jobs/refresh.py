@@ -44,21 +44,6 @@ def queue_open_batches(db: DbSession, when: datetime) -> None:
     queue_lint(db, when)
 
 
-def batch_of(payload: dict[str, object]) -> UUID | None:
-    """Read the batch id a job stored.
-
-    Returns:
-        The id, or None when the payload is not a batch.
-    """
-    raw = payload.get("batch_id")
-    if not isinstance(raw, str):
-        return None
-    try:
-        return UUID(raw)
-    except ValueError:
-        return None
-
-
 def refresh_batch(db: DbSession, batch_id: UUID) -> int | None:
     """Recompute pending rows the person has not edited.
 

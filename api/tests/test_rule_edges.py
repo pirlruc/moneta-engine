@@ -3,8 +3,9 @@
 from datetime import date
 from uuid import uuid4
 
-from moneta.jobs.refresh import _line, _part, batch_of
+from moneta.jobs.refresh import _line, _part
 from moneta.models import Account, ImportRow
+from moneta.reading import uuid_of
 from moneta.rules.facts import sign_of, staged_of
 from moneta.rules.flags import differs, proposed, scope_changed, shadowed
 from moneta.rules.probe import _from_row, _proposal_part
@@ -85,10 +86,10 @@ def test_a_cursor_pages_the_sample() -> None:
 
 def test_a_batch_id_must_be_a_uuid() -> None:
     """A missing, numeric, or malformed id is not a batch."""
-    assert batch_of({}) is None
-    assert batch_of({"batch_id": 1}) is None
-    assert batch_of({"batch_id": "later"}) is None
-    assert batch_of({"batch_id": "00000000-0000-4000-8000-000000000099"}) is not None
+    assert uuid_of(None) is None
+    assert uuid_of(1) is None
+    assert uuid_of("later") is None
+    assert uuid_of("00000000-0000-4000-8000-000000000099") is not None
 
 
 def test_a_staged_document_can_be_incomplete() -> None:

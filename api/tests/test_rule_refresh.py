@@ -72,9 +72,13 @@ def _queued() -> int:
     """
     engine = create_engine(database_url())
     with Session(engine) as db:
-        stmt = select(func.count()).select_from(Job).where(
-            Job.kind == "reclassify_staging",
-            Job.status == "queued",
+        stmt = (
+            select(func.count())
+            .select_from(Job)
+            .where(
+                Job.kind == "reclassify_staging",
+                Job.status == "queued",
+            )
         )
         found = db.scalar(stmt)
     engine.dispose()

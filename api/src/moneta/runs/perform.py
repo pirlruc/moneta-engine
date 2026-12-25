@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session as DbSession
 from moneta.ledger.outcome import Outcome
 from moneta.ledger.parts import prepared, store
 from moneta.models import Allocation, AuditLog, Job, ReclassifyItem, ReclassifyRun, Txn, TxnLink
+from moneta.reading import uuid_of
 from moneta.runs.parts import draft_of, parts_of
 
 _KIND = "apply_reclassify_run"
@@ -22,7 +23,7 @@ def perform(db: DbSession, job: Job, now: datetime) -> None:
     """
     if job.kind != _KIND:
         raise ValueError(job.kind)
-    run_id = _uuid(job.payload.get("run_id"))
+    run_id = uuid_of(job.payload.get("run_id"))
     if run_id is None:
         raise ValueError(job.kind)
     run = db.get(ReclassifyRun, run_id)
@@ -122,7 +123,7 @@ def _user(payload: dict[str, object], run: ReclassifyRun) -> UUID:
     Returns:
         The user id.
     """
-    found = _uuid(payload.get("user_id"))
+    found = uuid_of(payload.get("user_id"))
     if found is None:
         return run.created_by
     return found
@@ -137,14 +138,3 @@ def _ids(raw: object) -> set[UUID]:
     if not isinstance(raw, str) or not raw:
         return set()
     return {UUID(part) for part in raw.split(",")}
-
-
-def _uuid(raw: object) -> UUID | None:
-    """Read one id.
-
-    Returns:
-        The id, or None when the field is not a UUID string.
-    """
-    if not isinstance(raw, str):
-        return None
-    return UUID(raw)

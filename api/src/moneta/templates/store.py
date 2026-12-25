@@ -3,13 +3,13 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.ledger.outcome import Outcome
 from moneta.models import SplitTemplate
 from moneta.rules.actor import Actor
 from moneta.rules.guard import hold, rules_for_template
+from moneta.rules.persist import rejected
 from moneta.templates.bodies import TemplateBody, TemplatePatch
 from moneta.templates.check import ready
 from moneta.templates.dump import part_json
@@ -29,7 +29,7 @@ def create_template(db: DbSession, body: TemplateBody) -> Outcome:
         return Outcome(422, "invalid_body", {})
     row = SplitTemplate(name=name, parts=[part_json(part) for part in body.parts])
     db.add(row)
-    if _flush(db):
+    if rejected(db):
         return Outcome(409, "conflict", {})
     return Outcome(201, None, view(row))
 
@@ -46,7 +46,7 @@ def update_template(db: DbSession, template_id: UUID, body: TemplatePatch) -> Ou
     code = _apply(db, row, body)
     if code is not None:
         return Outcome(422, code, {})
-    if _flush(db):
+    if rejected(db):
         return Outcome(409, "conflict", {})
     return Outcome(200, None, view(row))
 
@@ -118,17 +118,3 @@ def _name(raw: str) -> str | None:
     if not name:
         return None
     return name
-
-
-def _flush(db: DbSession) -> bool:
-    """Flush, treating a duplicate name as a conflict.
-
-    Returns:
-        Whether the name is already in use.
-    """
-    try:
-        db.flush()
-    except IntegrityError:
-        db.rollback()
-        return True
-    return False
