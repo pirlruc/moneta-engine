@@ -54,7 +54,20 @@ def _record(text: str, delimiter: str, decimal: str) -> list[str]:
     Returns:
         The cells.
     """
-    row = ("2099-10-02", "2099-10-02", "Conta", text, "LOJA", -3000, "EUR", {}, {}, {}, "", 1)
+    row: tuple[object, ...] = (
+        "2099-10-02",
+        "2099-10-02",
+        "Conta",
+        text,
+        "LOJA",
+        -3000,
+        "EUR",
+        {},
+        {},
+        {},
+        "",
+        1,
+    )
     written = _line(_cells(row, {}, "en", decimal), delimiter) + "\r\n"
     records = list(csv.reader(io.StringIO(written, newline=""), delimiter=delimiter))
     assert len(records) == 1
