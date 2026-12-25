@@ -8,6 +8,8 @@ import time
 import zlib
 from datetime import date
 from multiprocessing.connection import Connection
+from pathlib import Path
+from uuid import uuid4
 
 from moneta_contracts.statements import ParsedLine, ParsedStatement
 from moneta_ingest.errors import ParseError
@@ -100,3 +102,20 @@ def probe_half_message(parser: Parser, data: bytes, sender: Connection) -> None:
     _ = parser, data
     os.write(sender.fileno(), b'ok\n{"parser": "pro')
     os.kill(os.getpid(), signal.SIGKILL)
+
+
+def probe_gated(data: bytes) -> ParsedStatement:
+    """Mark that a parse started, then wait until the test allows it to finish.
+
+    The last line of the bytes names a folder. The probe creates a `started-*` file in it and
+    returns when a `release` file is there, or after five seconds.
+
+    Returns:
+        The synthetic statement.
+    """
+    folder = Path(data.decode().splitlines()[-1].lstrip(";"))
+    (folder / f"started-{uuid4().hex}").touch()
+    deadline = time.monotonic() + 5
+    while not (folder / "release").exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return probe_statement(data)

@@ -446,7 +446,7 @@ milestones:
             guardrail_refs:
               - APP-HTTP-001
           - id: ME-008-T4
-            status: open
+            status: done
             title: Parse uploads outside the event loop
             instructions:
               files:

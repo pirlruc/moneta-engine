@@ -9,12 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Two uploads at the same time could leave the same line pending twice, or answer 500 for two copies of one file.
+- A file name with accented letters or a semicolon was stored damaged.
 - A NUL character in a text field returned 500. It returns 422 `invalid_body`.
 - Every upload to the published image failed with 500. The parser process runs the entry script again, and that started a second server.
 - A statement whose parsed result is larger than 64 KiB, about 300 lines, was reported as a timeout.
 
 ### Changed
 
+- A file is parsed off the event loop, so other requests are answered meanwhile. One process takes four uploads and runs two parsers. Beyond that the answer is 503 `busy` with `Retry-After`.
+- A parser process that cannot start answers 503 `parser_unavailable`.
+- A file that was already imported is answered with 409 before it is parsed.
 - A request body over 1 MiB is refused with 413, also when it declares no length. An imported rule file may be 4 MiB and a statement 10 MiB.
 - The service no longer serves `/docs`, `/redoc`, or `/openapi.json`. The committed `openapi.json` describes the API.
 - uvicorn writes no access log, because a search puts statement text in the query string. It no longer rewrites the client address from forwarded headers.

@@ -12,12 +12,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from moneta.errors import problem
 from moneta.logging import log
-from moneta_ingest.sniff import MAX_UPLOAD_BYTES
+from moneta.staging.receive import MemoryForm
 
 MAX_BODY_BYTES = 1024 * 1024
-# The multipart framing and the account field travel with the file.
 _OVERRIDES = {
-    ("POST", "/api/v1/imports"): MAX_UPLOAD_BYTES + 65_536,
+    # What the upload form keeps in memory.
+    ("POST", "/api/v1/imports"): MemoryForm.spool_max_size,
     ("POST", "/api/v1/rules:import"): 4 * 1024 * 1024,
 }
 _ALWAYS = {
