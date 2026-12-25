@@ -22,8 +22,14 @@ def propose_refunds(
     Returns:
         One proposal per refund line. A refund with no purchase asks for history.
     """
-    hosting = list(enumerate((*candidates, *lines)))
-    return [_one(line, hosting, parts) for line in lines if line.txn_type is TxnType.REFUND]
+    shops: dict[str, list[tuple[int, LinkLine]]] = {}
+    for index, line in enumerate((*candidates, *lines)):
+        shops.setdefault(line.key.merchant_key, []).append((index, line))
+    return [
+        _one(line, shops.get(line.key.merchant_key, []), parts)
+        for line in lines
+        if line.txn_type is TxnType.REFUND
+    ]
 
 
 def _one(
@@ -69,8 +75,6 @@ def _hosts(refund: LinkLine, line: LinkLine) -> bool:
         True when the purchase can host the refund.
     """
     if line.txn_type is not TxnType.PURCHASE:
-        return False
-    if line.key.merchant_key != refund.key.merchant_key:
         return False
     if line.value_date > refund.value_date:
         return False
