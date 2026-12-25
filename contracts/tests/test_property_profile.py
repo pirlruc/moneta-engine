@@ -23,7 +23,7 @@ def _uses_hypothesis(folder: Path) -> bool:
 
 def test_each_package_with_property_tests_loads_the_profile() -> None:
     """A property that fails in CI has to fail the same way on the next run."""
-    folders = [folder for folder in sorted(_ROOT.glob("*/tests")) if _uses_hypothesis(folder)]
+    folders = [folder for folder in sorted(_ROOT.glob("[!.]*/tests")) if _uses_hypothesis(folder)]
     assert [folder.parent.name for folder in folders] == ["api", "classify", "contracts", "ingest"]
     for folder in folders:
         text = (folder / "conftest.py").read_text(encoding="utf-8")
