@@ -16,13 +16,13 @@ from import_support import _CSV, _household, _txn_count_for
 from ledger_support import call
 from moneta.jobs import refresh
 from moneta.locks import lock_account
-from moneta.models import ImportBatch, Txn
+from moneta.models import ImportBatch, ImportRow, Txn
+from moneta.pipeline.subjects import Subject
 from moneta.staging.bodies import ConfirmBody, ProposalEdit, SkipBody
 from moneta.staging.confirm import confirm_one
 from moneta.staging.inbox import edit_row, skip_rows
 from moneta.staging.ledger import Verdict
 from moneta.staging.revert import Reverted, revert_batch
-from moneta_classify.pipeline_types import PipelineLine, PipelineProposal
 from rule_lifecycle_support import _rule
 from staging_flow import _pending, _stage
 from staging_support import allocations_of
@@ -219,10 +219,8 @@ def _during_refresh(
     """
     computed = refresh._score
 
-    def score_then_act(
-        db: DbSession, lines: tuple[PipelineLine, ...]
-    ) -> dict[str, PipelineProposal]:
-        found = computed(db, lines)
+    def score_then_act(db: DbSession, built: list[tuple[ImportRow, Subject]]) -> refresh._Scored:
+        found = computed(db, built)
         rival = Rival(action)
         assert not rival.blocked, "the refresh held a lock while it computed"
         rival.join()

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from auth_support import csrf, database
 from import_support import _CSV, _household, _object
 from ledger_support import call
-from moneta.migration.carry import carried_parts
+from moneta.migration.carry import carried_many
 from moneta.models import (
     Allocation,
     Category,
@@ -39,6 +39,13 @@ _NORMS = (
 )
 _SCOPE = "Isolada - Carry"
 _LABEL = "Detalhe carry"
+
+
+def carried_parts(
+    session: Session, day: date, norm: str, amount: int
+) -> list[dict[str, object]] | None:
+    """Ask for the carried labels of one line."""
+    return carried_many(session, [(day, norm, amount)])[0]
 
 
 def test_a_joint_line_keeps_each_staged_part(session: Session) -> None:

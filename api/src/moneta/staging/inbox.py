@@ -7,11 +7,11 @@ from sqlalchemy.orm import Session as DbSession
 
 from moneta.locks import lock_rows
 from moneta.models import ImportBatch, ImportRow
+from moneta.pipeline.document import proposal_digest
 from moneta.staging.bodies import ProposalEdit, SkipBody
 from moneta.staging.groups import leaves_a_member
 from moneta.staging.ledger import Verdict, close_batches
 from moneta.staging.review import row_view
-from moneta.staging.stage import proposal_digest
 
 
 def edit_row(db: DbSession, row_id: UUID, body: ProposalEdit) -> Verdict:

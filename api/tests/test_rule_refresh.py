@@ -3,7 +3,7 @@
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from auth_support import database_url
@@ -19,19 +19,25 @@ def test_reclassify_updates_an_unedited_row(account: tuple[TestClient, str]) -> 
     """A saved rule changes a pending proposal and does not register the line."""
     with _household(account) as (client, _name, account_id):
         batch = _stage(client, account_id, _CSV.encode())
-        before = _queued()
+        assert _queued(batch) == 1
+        before = _version(batch)
         _create(client)
-        assert _queued() == before + 1
+        assert _queued(batch) == 1
+        assert _version(batch) == before + 1
         status, text = call(client, "POST", f"/api/v1/imports/{batch}:reclassify")
         assert status == 200, text
         assert '"updated":1' in text or '"updated": 1' in text
-        row = _pending(client, batch)
-        stored = row.get("proposal")
-        assert isinstance(stored, dict)
-        assert stored.get("source") == "rule"
-        listed, page = call(client, "GET", "/api/v1/transactions")
-        assert listed == 200, page
-        assert count_of(page) == 0
+        _assert_proposed_by_a_rule(client, batch)
+
+
+def _assert_proposed_by_a_rule(client: TestClient, batch: str) -> None:
+    """The row carries the rule's proposal and nothing is registered."""
+    stored = _pending(client, batch).get("proposal")
+    assert isinstance(stored, dict)
+    assert stored.get("source") == "rule"
+    listed, page = call(client, "GET", "/api/v1/transactions")
+    assert listed == 200, page
+    assert count_of(page) == 0
 
 
 def test_an_edited_row_is_left_alone(account: tuple[TestClient, str]) -> None:
@@ -64,24 +70,38 @@ def _create(client: TestClient) -> None:
     assert status == 201, text
 
 
-def _queued() -> int:
-    """Count refresh jobs still waiting.
+def _queued(batch: str) -> int:
+    """Count refresh jobs of one batch still waiting.
 
     Returns:
         The count.
     """
+    return len(_waiting(batch))
+
+
+def _version(batch: str) -> int:
+    """Read the ruleset version the waiting refresh of a batch was queued for.
+
+    Returns:
+        The version.
+    """
+    found = _waiting(batch)[0].get("ruleset_version")
+    assert isinstance(found, int)
+    return found
+
+
+def _waiting(batch: str) -> list[dict[str, object]]:
+    """Read the payloads of the refresh jobs of one batch still waiting.
+
+    Returns:
+        The payloads.
+    """
     engine = create_engine(database_url())
     with Session(engine) as db:
-        stmt = (
-            select(func.count())
-            .select_from(Job)
-            .where(
-                Job.kind == "reclassify_staging",
-                Job.status == "queued",
-            )
+        stmt = select(Job.payload).where(
+            Job.dedupe_key == f"reclassify_staging:{batch}",
+            Job.status == "queued",
         )
-        found = db.scalar(stmt)
+        found = list(db.scalars(stmt))
     engine.dispose()
-    if isinstance(found, int):
-        return found
-    return 0
+    return found

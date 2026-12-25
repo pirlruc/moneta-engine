@@ -3,8 +3,8 @@
 from datetime import date
 from uuid import uuid4
 
-from moneta.jobs.refresh import _line, _part
-from moneta.models import Account, ImportRow
+from moneta.models import ImportRow
+from moneta.pipeline.subjects import Owner, of_rows
 from moneta.reading import uuid_of
 from moneta.rules.facts import sign_of, staged_of
 from moneta.rules.flags import differs, proposed, scope_changed, shadowed
@@ -12,8 +12,6 @@ from moneta.rules.probe import _from_row, _proposal_part
 from moneta.rules.scan import _after, _page, window_start
 from moneta.rules.scan_rows import current_parts, linked_ids, load_rows
 from moneta_classify.rule_eval import RuleResult, RuleTrace
-from moneta_contracts.api import AllocationDraft
-from moneta_contracts.enums import AllocationSource
 from moneta_contracts.rule_actions import ClassifyAction, TagAction
 from test_worker import _db
 
@@ -98,21 +96,13 @@ def test_a_staged_document_can_be_incomplete() -> None:
     assert _from_row(bare)["several_parts"] is False
     bare.proposal = {"allocations": [{"category_code": "casa", "subcategory_code": "extra"}]}
     assert _proposal_part(bare)["subcategory_code"] == "extra"
-    account = Account(id=uuid4(), kind="checking")
-    assert _line(bare, account, "joint") is None
+    owner = Owner(str(uuid4()), "checking", "joint", None)
+    assert not of_rows(owner, [bare])
     bare.parsed = _staged("2024-01-02")
     bare.parsed["txn_type"] = "nope"
-    assert _line(bare, account, "joint") is None
+    assert not of_rows(owner, [bare])
     bare.parsed["txn_type"] = "purchase"
-    assert _line(bare, account, "joint") is not None
-    paid = AllocationDraft(
-        scope_code="joint",
-        category_code="casa",
-        amount_minor=-1,
-        source=AllocationSource.RULE,
-        beneficiary_id=uuid4(),
-    )
-    assert _part(paid)["beneficiary_id"] == str(paid.beneficiary_id)
+    assert len(of_rows(owner, [bare])) == 1
 
 
 def test_empty_windows_load_nothing(account: tuple[object, str]) -> None:

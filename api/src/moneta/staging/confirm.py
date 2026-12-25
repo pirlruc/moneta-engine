@@ -11,6 +11,7 @@ from moneta.migration.apply import claim
 from moneta.models import (
     ImportRow,
 )
+from moneta.pipeline.document import proposal_digest
 from moneta.staging.bodies import BulkConfirm, ConfirmBody, ConfirmItem
 from moneta.staging.groups import leaves_a_member, members_of
 from moneta.staging.ledger import (
@@ -29,7 +30,6 @@ from moneta.staging.ledger import (
     _txn,
     close_batches,
 )
-from moneta.staging.stage import proposal_digest
 from moneta_contracts.api import (
     AllocationDraft,
     Attestation,

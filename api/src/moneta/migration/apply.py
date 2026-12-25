@@ -84,7 +84,18 @@ def matching_rows(
         )
         .order_by(LegacyOverlap.row_no, LegacyOverlap.amount_minor)
     )
-    rows = tuple(db.scalars(stmt).all())
+    return summing_rows(tuple(db.scalars(stmt).all()), amount_minor)
+
+
+def summing_rows(
+    rows: tuple[LegacyOverlap, ...],
+    amount_minor: int,
+) -> tuple[LegacyOverlap, ...] | None:
+    """Choose the rows of one day and description that sum to a line.
+
+    Returns:
+        Them, or None when nothing sums to the amount.
+    """
     parts = tuple(Part(row.row_no, row.amount_minor) for row in rows)
     chosen = matching_subset(parts, amount_minor)
     if chosen is None:
