@@ -4,26 +4,35 @@ from dataclasses import dataclass
 
 from moneta_classify.link_cash import propose_withdrawal
 from moneta_classify.link_fx import propose_fx
-from moneta_classify.link_model import (
-    LinkLine,
-    ProposedLink,
-    RefundProposal,
-    SettlementProposal,
-    WithdrawalProposal,
-)
+from moneta_classify.link_model import LinkLine, SettlementProposal, WithdrawalProposal
 from moneta_classify.link_refund import propose_refunds
 from moneta_classify.link_settlement import propose_settlements
-from moneta_classify.pipeline_types import LinkContext, PipelineLine
+from moneta_classify.pipeline_types import LinkContext, LinkRef, PipelineLine
+from moneta_contracts.enums import LinkType
 
 
 @dataclass(frozen=True)
 class LinkIndex:
-    """Decisive linker proposals. A refund that still needs history is absent."""
+    """Linker proposals by line. A refund that found no purchase is absent."""
 
-    fx: dict[str, ProposedLink]
-    refunds: dict[str, RefundProposal]
+    parents: dict[str, LinkRef]
     settlements: dict[str, SettlementProposal]
     withdrawals: dict[str, WithdrawalProposal]
+
+    def reference(self, line_id: str) -> LinkRef | None:
+        """Name the other end of a line's link.
+
+        Returns:
+            The parent or the statement, or nothing when the line has no other end.
+        """
+        if line_id in self.withdrawals:
+            return None
+        settlement = self.settlements.get(line_id)
+        if settlement is None:
+            return self.parents.get(line_id)
+        if settlement.statement_id is None:
+            return None
+        return LinkRef(LinkType.CARD_SETTLEMENT, statement_id=settlement.statement_id)
 
 
 def index_links(lines: tuple[PipelineLine, ...], context: LinkContext) -> LinkIndex:
@@ -34,21 +43,22 @@ def index_links(lines: tuple[PipelineLine, ...], context: LinkContext) -> LinkIn
     """
     raw = tuple(line.link for line in lines)
     return LinkIndex(
-        fx={item.from_id: item for item in propose_fx(raw, context.parent_parts)},
-        refunds=_refunds(raw, context),
+        parents=_parents(raw, context),
         settlements=_settlements(raw, context),
         withdrawals=_withdrawals(raw),
     )
 
 
-def _refunds(lines: tuple[LinkLine, ...], context: LinkContext) -> dict[str, RefundProposal]:
-    """Keep refunds that found a parent.
+def _parents(lines: tuple[LinkLine, ...], context: LinkContext) -> dict[str, LinkRef]:
+    """Find the purchase of each fee and refund.
 
     Returns:
-        Those proposals, keyed by the refund line.
+        One reference per child line.
     """
-    found = propose_refunds(lines, context.parent_parts)
-    return {item.link.from_id: item for item in found if item.link is not None}
+    fees = propose_fx(lines, context.parent_parts, context.candidates)
+    refunds = propose_refunds(lines, context.parent_parts, context.candidates)
+    found = [*fees, *(item.link for item in refunds if item.link is not None)]
+    return {link.from_id: LinkRef(link.link_type, parent_id=link.to_id) for link in found}
 
 
 def _settlements(
@@ -60,7 +70,7 @@ def _settlements(
     Returns:
         One proposal per debit the linker recognized.
     """
-    found = propose_settlements(lines, context.statements, context.settlement_merchant)
+    found = propose_settlements(lines, context.statements, context.settlement_merchants)
     return {item.line_id: item for item in found}
 
 

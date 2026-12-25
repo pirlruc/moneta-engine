@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A statement of more than 10 000 lines is refused with `too_large`.
 - The image is built from Wolfi packages. It has no shell and no package manager, and the application files are read-only for the runtime user.
+- A conversion fee, its stamp duty, and a refund copy the split of their purchase when both are in one file.
+- A refund that found no purchase is proposed from the purchases of its merchant, and its confidence stays under the high band.
+- `moneta_classify`: `LinkContext.settlement_merchant` is now `settlement_merchants`, and it takes registered `candidates`. `propose_settlements` takes a set of merchant keys. A proposal names the other end of its link.
+
+### Fixed
+
+- A refund no longer has zero parts at full confidence.
+- A split template with fixed parts larger than a small line no longer fails the whole import.
+- A line no longer counts in its own history.
 
 ### Security
 

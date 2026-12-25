@@ -17,15 +17,20 @@ _STAMP_BAND = RatioBand(Fraction(1, 25), Fraction(1, 100))
 def propose_fx(
     lines: Sequence[LinkLine],
     parts: Mapping[str, Sequence[ParentPart]],
+    candidates: Sequence[LinkLine] = (),
 ) -> list[ProposedLink]:
     """Link conversion fees to purchases, then stamp duty back to that purchase.
+
+    A candidate is a registered purchase. It can host a fee and is never a fee itself.
+    A line of the batch wins an exact tie with a candidate.
 
     Returns:
         The proposed links. A fee with no host is omitted.
     """
     rows = list(enumerate(lines))
+    hosting = list(enumerate((*lines, *candidates)))
     taken: set[str] = set()
-    conversions = _link_purchases(rows, taken, parts)
+    conversions = _link_purchases(rows, hosting, taken, parts)
     hosts = {item.from_id: item.to_id for item in conversions}
     stamps = _link_stamps(rows, taken, parts, hosts)
     return [*conversions, *stamps]
@@ -33,6 +38,7 @@ def propose_fx(
 
 def _link_purchases(
     rows: Sequence[tuple[int, LinkLine]],
+    hosting: Sequence[tuple[int, LinkLine]],
     taken: set[str],
     parts: Mapping[str, Sequence[ParentPart]],
 ) -> list[ProposedLink]:
@@ -43,7 +49,7 @@ def _link_purchases(
     """
     found: list[ProposedLink] = []
     for _index, fee in _named(rows, _CONVERSION):
-        parent = best_line(fee, rows, taken, _FEE, _purchase)
+        parent = best_line(fee, hosting, taken, _FEE, _purchase)
         if parent is None:
             continue
         taken.add(parent.line_id)

@@ -166,7 +166,7 @@ def _proposals(
         (),
         None,
         {},
-        LinkContext((), "CARD TESTE", {}),
+        LinkContext((), frozenset({"CARD TESTE"}), {}),
         _THRESHOLD,
     )
     found = {item.line_id: item for item in classify_batch(data)}

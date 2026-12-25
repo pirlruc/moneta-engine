@@ -9,7 +9,7 @@ from moneta_classify.link_model import LinkLine, ParentPart, StatementView
 from moneta_classify.model import MemoryModel
 from moneta_classify.rule_eval import CompiledRuleset, RuleTrace
 from moneta_contracts.api import AllocationDraft
-from moneta_contracts.enums import ConfidenceBand
+from moneta_contracts.enums import ConfidenceBand, LinkType
 from moneta_contracts.templates import TemplatePart
 
 
@@ -25,11 +25,17 @@ class PipelineLine:
 
 @dataclass(frozen=True)
 class LinkContext:
-    """Facts the linkers read. They do not write a row."""
+    """Facts the linkers read. They do not write a row.
+
+    `parent_parts` holds the parts of registered candidates, and of batch lines whose parts
+    a person already chose. Those win over the proposal of the batch. `candidates` are
+    registered purchases. They can only be parents and are never scored.
+    """
 
     statements: tuple[StatementView, ...]
-    settlement_merchant: str
+    settlement_merchants: frozenset[str]
     parent_parts: Mapping[str, Sequence[ParentPart]]
+    candidates: tuple[LinkLine, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -54,6 +60,7 @@ class RuleExplain:
     tag_rules: tuple[str, ...]
     tags: tuple[str, ...]
     trace: tuple[RuleTrace, ...] | None
+    notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -86,6 +93,15 @@ class Explanation:
 
 
 @dataclass(frozen=True)
+class LinkRef:
+    """The other end of a link: a parent line or a statement. Nothing is written."""
+
+    link_type: LinkType
+    parent_id: str | None = None
+    statement_id: str | None = None
+
+
+@dataclass(frozen=True)
 class PipelineProposal:
     """The allocations a person would be asked to confirm."""
 
@@ -95,3 +111,4 @@ class PipelineProposal:
     scope_confidence: Decimal
     label_confidence: Decimal
     explanation: Explanation | None
+    link: LinkRef | None = None

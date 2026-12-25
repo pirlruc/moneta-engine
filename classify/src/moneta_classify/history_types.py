@@ -25,6 +25,7 @@ class PastLine:
     sign: str
     value_date: date
     parts: tuple[PastPart, ...]
+    line_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class HistoryQuery:
     sign: str
     amount_minor: int
     since: date
+    exclude: str | None = None
 
 
 @dataclass(frozen=True)

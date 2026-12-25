@@ -516,6 +516,18 @@ milestones:
               - docker compose up --wait
             guardrail_refs:
               - DOCKER-RUN-006
+          - id: ME-009-T3
+            status: open
+            title: Make the worker survive a crash, a restart, and a missed minute
+            instructions:
+              files:
+                - api/src/moneta/jobs
+            verification:
+              - sh scripts/check-ci-local.sh
+              - A job of a killed worker runs again, and a stale worker writes nothing
+            guardrail_refs:
+              - APP-PIPE-001
+              - APP-PIPE-002
       - id: ME-010
         status: open
         title: Use the whole classification pipeline on import
@@ -540,6 +552,8 @@ milestones:
           - A fee joins its purchase in one group, and a card payment links to its statement
           - A saved CSV profile reads a file with other columns
           - A reverted file can be imported again
+          - No refresh, run, or revert loses an edit that a person made
+          - A confirm names every line that it registers
         guardrail_refs:
           - PY-TEST-002
           - SQL-KEY-002
@@ -580,6 +594,52 @@ milestones:
             guardrail_refs:
               - SQL-KEY-002
               - SQL-MIG-003
+          - id: ME-010-T4
+            status: open
+            title: Lock the batch for every change of the inbox
+            instructions:
+              files:
+                - api/src/moneta/staging
+                - api/src/moneta/jobs/refresh.py
+            verification:
+              - sh scripts/check-ci-local.sh
+              - An edit during a refresh survives
+              - A confirmed import reverts without force
+            guardrail_refs:
+              - PY-CONC-001
+          - id: ME-010-T5
+            status: open
+            title: Create statements, cashback entries, and links on confirm
+            instructions:
+              files:
+                - api/src/moneta/staging
+                - api/src/moneta/ledger
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - PY-TEST-002
+          - id: ME-010-T6
+            status: open
+            title: Keep a manual edit when a rule run is applied
+            instructions:
+              files:
+                - api/src/moneta/runs
+            verification:
+              - sh scripts/check-ci-local.sh
+              - An edit between the preview and the apply survives
+            guardrail_refs:
+              - PY-CONC-001
+          - id: ME-010-T7
+            status: open
+            title: Count rule hits and suggest a rule after two equal corrections
+            instructions:
+              files:
+                - api/src/moneta/rules
+                - api/src/moneta/jobs
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - PY-TEST-002
       - id: ME-011
         status: open
         title: Complete the published contract

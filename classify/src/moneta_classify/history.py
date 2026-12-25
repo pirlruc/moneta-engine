@@ -1,6 +1,6 @@
 """Merchant history. A match is a proposal, not a registered line."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from decimal import Decimal
 from fractions import Fraction
@@ -17,10 +17,23 @@ _MIN_SHARE = Fraction(4, 5)
 _MILLI = Decimal("0.001")
 
 
+def index_past(past: Sequence[PastLine]) -> dict[tuple[str, str], tuple[PastLine, ...]]:
+    """Group confirmed lines so that a batch reads each merchant once.
+
+    Returns:
+        The lines keyed by merchant and sign, in their first order.
+    """
+    groups: defaultdict[tuple[str, str], list[PastLine]] = defaultdict(list)
+    for line in past:
+        groups[line.merchant_key, line.sign].append(line)
+    return {key: tuple(lines) for key, lines in groups.items()}
+
+
 def match_history(query: HistoryQuery, past: Sequence[PastLine]) -> HistoryHit | None:
     """Propose a repeated label, or a stable split, for one merchant and sign.
 
     The window is the lines whose value date is on or after `query.since`.
+    The line named by `query.exclude` does not vote, so no line proposes itself.
     Three lines are required. The winning label or split needs an 80% share.
     Confidence is that share times `min(1, n / 10)`.
 
@@ -50,7 +63,17 @@ def _same(query: HistoryQuery, past: Sequence[PastLine]) -> tuple[PastLine, ...]
         and line.sign == query.sign
         and line.value_date >= query.since
         and line.parts
+        and not _excluded(query, line)
     )
+
+
+def _excluded(query: HistoryQuery, line: PastLine) -> bool:
+    """Return whether a past line is the one being scored.
+
+    Returns:
+        True when both carry the same id.
+    """
+    return query.exclude is not None and line.line_id == query.exclude
 
 
 def _from_label(query: HistoryQuery, lines: Sequence[PastLine]) -> HistoryHit | None:
