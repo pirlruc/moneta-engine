@@ -1,5 +1,7 @@
 """A parser the test holds still, and uploads sent from other threads."""
 
+import os
+import select
 import time
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -18,27 +20,40 @@ Sent = tuple[int, str]
 
 
 class Held:
-    """The parser processes waiting for the test."""
+    """The parser processes waiting for the test, over two named pipes."""
 
     def __init__(self, folder: Path) -> None:
-        self.folder = folder
+        self.parses = 0
         # Every line has a delimiter, or the sniffer does not call it a CSV.
         self.data = f"a;b\n;{folder}".encode()
+        for name in ("started", "release"):
+            os.mkfifo(folder / name)
+        # Read and write, so that opening does not block and a byte stays until the close.
+        self.signals = os.open(folder / "started", os.O_RDWR | os.O_NONBLOCK)
+        self.gate = os.open(folder / "release", os.O_RDWR | os.O_NONBLOCK)
 
     def started(self) -> int:
         """Count the parses that have begun."""
-        return len(list(self.folder.glob("started-*")))
+        while select.select([self.signals], [], [], 0)[0]:
+            self.parses += len(os.read(self.signals, 64))
+        return self.parses
 
     def wait(self, parses: int = 1) -> None:
         """Return once that many parses have begun."""
         deadline = time.monotonic() + 10
         while self.started() < parses:
-            assert time.monotonic() < deadline, "the parser did not start"
-            time.sleep(0.01)
+            left = max(0.0, deadline - time.monotonic())
+            assert select.select([self.signals], [], [], left)[0], "the parser did not start"
 
     def release(self) -> None:
         """Let every parse finish."""
-        (self.folder / "release").touch()
+        os.write(self.gate, b"r")
+
+    def close(self) -> None:
+        """Release the parsers and close the pipes."""
+        self.release()
+        os.close(self.signals)
+        os.close(self.gate)
 
 
 @contextmanager
@@ -53,7 +68,7 @@ def held_parser(folder: Path) -> Iterator[Held]:
     try:
         yield held
     finally:
-        held.release()
+        held.close()
         register(FileKind.CSV, parse_bankinter_csv)
 
 
