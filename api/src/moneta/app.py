@@ -11,7 +11,7 @@ from alembic.script import ScriptDirectory
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import create_engine, func, select, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DataError, SQLAlchemyError
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import sessionmaker
 from starlette.responses import JSONResponse, Response
@@ -21,6 +21,7 @@ from moneta.auth.service import utc_now
 from moneta.auth.startup import check_runtime
 from moneta.auth.throttle import LoginThrottle
 from moneta.errors import finish, problem
+from moneta.middleware import BodyLimit, SecurityHeaders, Unhandled
 from moneta.models import AppUser
 from moneta.routes.accounts import add_account_routes
 from moneta.routes.diagnostics import add_diagnostic_routes
@@ -81,6 +82,13 @@ def _ready(open_db: Opener, settings: Settings, now: Clock) -> Callable[[Request
     return ready
 
 
+def _add_edge(app: FastAPI, settings: Settings) -> None:
+    """Wrap the routes. The last one added is the outermost one."""
+    app.add_middleware(BodyLimit)
+    app.add_middleware(Unhandled)
+    app.add_middleware(SecurityHeaders, secure=settings.cookie_secure)
+
+
 def create_app(
     settings: Settings,
     *,
@@ -100,7 +108,7 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         """Open the engine, refuse a bad configuration, then close the engine."""
         check_runtime(settings, user_count=1)
-        engine = create_engine(settings.database_url, pool_pre_ping=True)
+        engine = create_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
         holder.append(sessionmaker(bind=engine, expire_on_commit=False))
         try:
             with holder[0]() as db:
@@ -118,7 +126,14 @@ def create_app(
         """
         return holder[0]()
 
-    app = FastAPI(title="moneta-engine", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="moneta-engine",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     add_auth_routes(app, settings, open_db, limiter, clock)
     add_member_routes(app, settings, open_db, clock)
     add_scope_routes(app, settings, open_db, clock)
@@ -140,9 +155,14 @@ def create_app(
     add_extra_report_routes(app, settings, open_db, clock)
     app.get("/api/v1/ready")(_ready(open_db, settings, clock))
 
+    _add_edge(app, settings)
+
+    @app.exception_handler(DataError)
     @app.exception_handler(RequestValidationError)
-    def invalid_body(_request: Request, _exc: RequestValidationError) -> JSONResponse:
-        """Hide validation details so a request body cannot echo a password.
+    def invalid_body(_request: Request, _exc: Exception) -> JSONResponse:
+        """Hide the details, so a request cannot echo a password or a stored value.
+
+        The database refuses some values the schema lets through, such as a NUL character.
 
         Returns:
             A problem response.

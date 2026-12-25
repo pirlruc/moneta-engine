@@ -1,5 +1,6 @@
 """A claim is visible, a result is fenced, and a failure never stops the worker."""
 
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -69,7 +70,9 @@ def test_a_killed_job_is_retried_and_is_dead_after_the_third_attempt(db: Session
 
 
 @pytest.mark.parametrize("error", [IntegrityError("insert", {}, Exception("x")), MemoryError()])
-def test_one_bad_job_does_not_stop_the_worker(db: Session, error: Exception) -> None:
+def test_one_bad_job_does_not_stop_the_worker(
+    db: Session, error: Exception, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Whatever a job raises, the worker records it and goes on."""
     job_id = _queued(db)
 
@@ -80,6 +83,13 @@ def test_one_bad_job_does_not_stop_the_worker(db: Session, error: Exception) -> 
 
     dead = read_job(job_id)
     assert (dead.status, dead.last_error_code) == ("dead", "failed")
+    assert json.loads(capsys.readouterr().err) == {
+        "event": "job_failed",
+        "id": str(job_id),
+        "kind": dead.kind,
+        "code": "failed",
+        "type": type(error).__name__,
+    }
 
 
 def test_a_refused_job_leaves_no_partial_write(db: Session) -> None:

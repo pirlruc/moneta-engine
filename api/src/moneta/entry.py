@@ -93,7 +93,16 @@ def run_server(settings: Settings, launch: Launch | None = None) -> int:
     """
     start: Launch = uvicorn.run if launch is None else launch
     application = cast(_Application, import_module("moneta.app"))
-    start(application.create_app(settings), host=settings.bind_host, port=_PORT)
+    start(
+        application.create_app(settings),
+        host=settings.bind_host,
+        port=_PORT,
+        # The application alone reads forwarded headers, so uvicorn must not rewrite the address.
+        proxy_headers=False,
+        server_header=False,
+        # The access log holds the query string, and a search puts statement text there.
+        access_log=False,
+    )
     return 0
 
 

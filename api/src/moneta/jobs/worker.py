@@ -1,6 +1,5 @@
 """Run one claimed job. Its result is written only while the claim is still ours."""
 
-import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -20,11 +19,11 @@ from moneta.jobs.refresh import refresh_batch
 from moneta.jobs.retrain import retrain
 from moneta.jobs.stop import Interrupted
 from moneta.jobs.suggest import run_suggest
+from moneta.logging import log
 from moneta.models import Job, ModelRun
 from moneta.reading import uuid_of
 from moneta.runs.perform import perform
 
-_LOG = logging.getLogger(__name__)
 _Act = Callable[[DbSession, Job, datetime], None]
 
 
@@ -102,18 +101,12 @@ def run_once(
     except Interrupted:
         release(db, job)
         db.commit()
-        _LOG.warning("job_released id=%s kind=%s", job.id, job.kind)
+        log("job_released", id=str(job.id), kind=job.kind)
         raise
     if error is not None:
         code = fail(db, job, now, error)
         db.commit()
-        _LOG.warning(
-            "job_failed id=%s kind=%s code=%s error=%s",
-            job.id,
-            job.kind,
-            code,
-            type(error).__name__,
-        )
+        log("job_failed", id=str(job.id), kind=job.kind, code=code, type=type(error).__name__)
     return job.id
 
 
@@ -166,7 +159,7 @@ def _work(
             if finish(db, job, now):
                 db.commit()
             else:
-                _LOG.warning("job_lost id=%s kind=%s", job.id, job.kind)
+                log("job_lost", id=str(job.id), kind=job.kind)
         finally:
             db.rollback()
     return trap.error

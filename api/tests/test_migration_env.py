@@ -45,6 +45,14 @@ def test_a_connection_of_the_caller_is_used(
     assert scratch_database.values("SELECT version_num FROM alembic_version") == [head]
 
 
+def test_an_attribute_that_is_not_a_connection_is_refused(scratch_database: Scratch) -> None:
+    """A wrong value is not ignored in favour of the configured database."""
+    config = scratch_database.config
+    config.attributes["connection"] = "postgresql://elsewhere"
+    with pytest.raises(TypeError, match="connection"):
+        command.upgrade(config, "head")
+
+
 def test_every_new_revision_limits_its_lock_wait() -> None:
     """A statement that waits for a lock without a limit blocks every later query (SQL-MIG-002)."""
     scripts = ScriptDirectory.from_config(Config(str(_ROOT / "alembic.ini")))
