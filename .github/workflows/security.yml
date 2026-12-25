@@ -1,0 +1,79 @@
+# commondevops v6.33.0 and containerdevops 6.27.0. The weekly run also scans the published image
+# and keeps an issue open for a deviation or a Python version that is close to its end.
+
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  dependency-review:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: pirlruc/commondevops/.github/workflows/common-dependency-review.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      fail_on_severity: high
+      deny_licenses: AGPL-3.0-only,AGPL-3.0-or-later,SSPL-1.0,BUSL-1.1,CC-BY-NC-4.0,CC-BY-NC-SA-4.0,CC-BY-NC-ND-4.0
+
+  codeql:
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: pirlruc/commondevops/.github/workflows/common-codeql.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      languages: python,actions
+
+  scorecard:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      security-events: write
+    uses: pirlruc/commondevops/.github/workflows/common-scorecard.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      publish_results: true
+
+  published-image:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    uses: pirlruc/containerdevops/.github/workflows/container-published-rescan.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
+    with:
+      image: ghcr.io/pirlruc/moneta-engine:latest
+      dockle_accept_files: settings.py
+      scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
+      blocking: true
+
+  deviation-reminder:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      issues: write
+    uses: pirlruc/commondevops/.github/workflows/common-deviation-reminder.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+
+  eol-watch:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      issues: write
+    uses: pirlruc/commondevops/.github/workflows/common-eol-watch.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      product: python
+      versions_file: Dockerfile
+      versions_pattern: 'python-(\d+\.\d+)-base='

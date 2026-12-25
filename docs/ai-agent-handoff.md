@@ -1,75 +1,37 @@
 # AI agent handoff — moneta-engine
 
+Snapshot for the next agent. The backlog is [`docs/issues.yml`](issues.yml), and `git log` has the history.
+
 ## Identity
 
 | Field | Value |
 | --- | --- |
-| System | moneta-engine: confirm-before-register personal ledger API |
-| Checkout | this repository |
-| Plan | wave 1 plan in the Developer `.plans/personal-expenses-wave-1` notes (not part of this repo) |
-| Pins | guardrails 1.19.1 `3d404035`, scaffold 1.18.0 `a9a98af`, pydevops 3.11.3 `8b0d7d08`, containerdevops 6.14.0 `58b3c3ce` |
+| System | HTTP API, parsers, classifier, and worker of a personal expense ledger. A line is registered only after a person confirms it |
+| Client | [moneta-web](https://github.com/pirlruc/moneta-web) |
+| Released | [v0.1.0](https://github.com/pirlruc/moneta-engine/releases/tag/v0.1.0) |
+| Pins | guardrails 1.23.0, scaffold 1.23.0 (archetype `service`), pydevops 4.1.0, containerdevops 6.27.0, commondevops v6.33.0 |
 
 ## Delivery status
 
-| Phase | State |
+| Epic | State |
 | --- | --- |
-| P0 T1–T3 | Done. `main` is the default branch. Bootstrap is `22184a8`. |
-| P0 T4 | [moneta-web](https://github.com/pirlruc/moneta-web) skeleton is on `main`. First commit `dfec87a` (empty remote). That repo's pull request #2 merged the coverage fix (`4e532b7`). |
-| P7 T2 | That repo's pull request #3 merged the typed client (`8004f0b`). Money parse round-trips in pt-PT and en. Pagination stops on a repeated cursor. |
-| P7 T3a | That repo's pull request #4 merged catalog checks and the pre-login locale (`94753ef`). |
-| P7 T3b | That repo's pull request #5 merged the login shell (`30f2e99`). |
-| P1 T1 | Merged to `main` in pull request #2 (`69401e6`). |
-| P1 schema | Merged to `main` in pull request #3 (`73b2a1c`). |
-| P1 T3 auth | Merged to `main` in pull request #4 (`44d1f8f`). |
-| P1 T4 CRUD | Merged to `main` in pull request #6 (`9d9b43b`). |
-| P1 T5 OpenAPI | Merged to `main` in pull request #8 (`4753819`). |
-| P2 T1 | Merged to `main` in pull request #14 (`a43505c`). Sniff and one resource-limited process per file. An upload is not registered. |
-| P2 T2 | Merged to `main` in pull request #15 (`da7e43d`). Description folding, the type table, the merchant key, and the row fingerprint. |
-| P2 T3 | Merged to `main` in pull request #16 (`733d858`). Checking-account XLS and generic CSV. A balance gap is a warning. The upload is not registered. |
-| P2 T4 | Merged to `main` in pull request #17 (`764f5b2`). Card-statement PDF. Printed totals stay on the statement. The upload is not registered. |
-| P2 T5 | Merged to `main` in pull request #19 (`8bc6f5f`). Legacy workbook reader. Tables are found by header labels. An anomaly is a code and a row number. Nothing is registered. |
-| P3 T1 | Merged to `main` in pull request #21 (`6664ca0`). `allocate` splits a line into minor units that sum to the line. A template only proposes drafts. Nothing is registered. |
-| P3 T2 | Merged to `main` in pull request #23 (`2213a4d`). FX fee, refund, card settlement, and cash withdrawal are proposals. A proposal does not register either side. The cash mirror is created only when a person confirms. |
-| P3 T3a | Merged to `main` in pull request #25 (`6dd59e1`). `compile_regex` compiles a pattern with RE2. An invalid pattern is `invalid_regex` and keeps the caller's JSON Pointer. The match tree, actions, and limits were already in contracts. A rule never confirms a line. |
-| P3 T3b | Merged to `main` in pull request #27 (`6ca72ac`). `compile_ruleset` orders the active rules and `evaluate` returns a proposal. The first classify or split decides. Every matching tag rule adds its tags. The reference walk agrees on the failed pointers. A trace is present only when explain is requested. Nothing is registered. |
-| P3 T3c | Merged to `main` in pull request #29 (`85962fd`). `lint_rules` and `suggest_rules` read confirmed lines the caller supplies. Findings are unreachable, conflict, never-matched after 30 days, a one-fifth override rate from five hits, an archived code, and a match of more than 10 percent. A suggestion needs five lines in the window and a 95 percent share, and it is skipped when a rule already decides the merchant or the person dismissed or snoozed it. Nothing is registered. |
-| P3 T4 | Merged to `main` in pull request #31 (`2895848`). `match_history` proposes a label or a stable split when three lines of the same merchant and sign share it at 80 percent. `train_model` fits two logistic-regression heads in memory and does not pickle them. `evaluate_samples` holds out the last six months and keeps the high-confidence threshold at or above 0.85. A proposal does not register a line. |
-| P3 T5 | Merged to `main` in pull request #33 (`dbf1b0a`). `classify_batch` runs linkers, then rules, then history, then the model, then the account default. The first decisive step wins. An explanation is present only when the caller asks for one. A proposal does not register a line. |
-| P4 T1 | Merged to `main` in pull request #35 (`26da215`). `POST /api/v1/imports` stages a file in the inbox. The same file hash is `already_imported`. A registered or pending fingerprint is skipped. A close ledger line stays pending with a warning. `POST /api/v1/imports/{id}:revert` discards the inbox rows and this batch's registered lines, and refuses when one was edited after confirmation. The file bytes are not stored. Nothing is registered by the upload. Pull request #69 (`2c73a91`) adds `GET /api/v1/imports` and `GET /api/v1/imports/{id}`. Counts of pending, confirmed, and skipped rows are live. A read does not register a line. |
-| P4 T1b | Merged to `main` in pull request #37 (`f4655d5`). `GET /api/v1/staging/rows` and `GET /api/v1/staging/summary` read the inbox. `PATCH` replaces a proposal and recomputes its hash. `POST /api/v1/staging/rows/{id}:confirm` registers the row, and every pending member of its confirmation group, when the hash matches. `POST /api/v1/staging:confirm` does the same for up to 200 rows and refuses `attestation_mismatch`. Skip and reopen do not register a line. A stale hash is `proposal_changed`. An unknown scope is `scope_required`. A withdrawal also writes the cash-account mirror. |
-| P4 T2 | Merged to `main` in pull request #39 (`c812b76`). `GET /api/v1/transactions` lists registered lines. `GET` and `PATCH /api/v1/transactions/{id}` read a line and replace its note. `PUT .../allocations` replaces the parts. `POST /api/v1/transactions:bulk-update` sets labels on every part of up to 500 lines. `POST` and `DELETE .../links` add and remove a manual link. `POST /api/v1/transactions` registers a cash line; the form is the confirmation. The allocation-sum trigger is `422 allocation_sum_mismatch`. An imported line is still registered only through confirm. |
-| P4 T3 | Merged to `main` in pull request #41 (`5c7b49a`). `GET/POST /api/v1/split-templates`, `PATCH/DELETE /api/v1/split-templates/{id}`, and `POST /api/v1/split-templates:preview` save and apply a split. A preview proposes parts and does not register a line. `PUT /api/v1/transactions/{id}/allocations` and `POST /api/v1/transactions:bulk-update` require an attestation when the money in a scope changes, and a mismatch is `409 attestation_mismatch` with nothing written. A label change that leaves scopes alone does not. |
-| P4 T4 | Merged to `main` in pull request #43 (`3fb1d80`). `moneta worker` claims one due `job` with `FOR UPDATE SKIP LOCKED`. A transport error waits, and the third one is `dead`. `GET /api/v1/model` reads the active run. `POST /api/v1/model:retrain` queues one. `GET /api/v1/jobs/{id}` reads its status. A finished batch queues a retrain, every 20 confirmations wait 60 seconds, and 03:00 UTC queues one per day. The fitted heads stay in process memory. A job does not register a line. |
-| P4 T5 | Merged to `main` in pull request #45 (`fb0550c`). `GET/POST /api/v1/rules`, `PATCH /api/v1/rules/{id}` with `If-Match`, archive, restore, duplicate, reorder, and bulk. `GET/POST/PATCH /api/v1/rule-groups`. Revisions are append-only. A stale rule version is `412 rule_version_conflict`. A stale reorder is `409 ruleset_changed`. Deactivating a category or subcategory, or deleting a template, that an active rule names is `409 referenced_by_rules` unless `disable_rules=true`. Merging subcategories rewrites the rule and records a revision noted `merge`. A rule does not register a line. |
-| P4 T6 | `POST /api/v1/rules:validate` and `POST /api/v1/rules:test` score an unsaved draft. `POST /api/v1/rules/from-transaction/{id}` prefills a match from a registered line or a staged row and does not save it. `GET /api/v1/transactions/{id}/explain` returns the trace. `POST /api/v1/imports/{id}:reclassify` and a `reclassify_staging` job recompute proposals for pending rows that have not been edited. Saving a rule queues one such job per open batch. None of these register a line. |
-| P4 T7 | Merged to `main` in pull request #49 (`8bd86a3`). `POST /api/v1/reclassify-runs` stores a preview of one rule or the active ruleset against registered lines. `GET` lists the preview and its items. `POST ...:apply` with `If-Match` queues `apply_reclassify_run` and the worker writes the accepted lines in one transaction. `POST ...:revert` restores a line that still matches the applied parts. A preview does not register a line. |
-| P4 T8 | Merged to `main` in pull request #51 (`ea4a797`). `GET` and `POST /api/v1/rules:lint` read and queue findings. `GET /api/v1/rule-suggestions`, `POST ...:accept`, and `POST ...:dismiss` handle history suggestions. `GET /api/v1/rules:export` and `POST /api/v1/rules:import` copy the active ruleset. A ruleset change debounces one `lint_rules` job by 30 seconds. Nightly and a finished batch queue `suggest_rules`. Accept returns the stored draft and does not save a rule. Saving or deleting a merchant alias queues `recompute_merchant_keys`, which rewrites `txn.merchant_key` and leaves the description and `updated_at` alone. None of these register a line. |
-| P5 T1 | Merged to `main` in pull request #53 (`70a3014`). `migrate-legacy` reads a workbook and writes scopes, members, subcategories, tags, and unapplied `legacy_label_map` rows. A detail used five times becomes a subcategory. A rarer detail becomes `Outros` plus a tag. `Place - Detail` becomes a trip tag when the detail is already frequent and the place occurs three times. Exactly two personal scopes record an even split. An unknown category or scope writes nothing. A dry run registers nothing. |
-| P5 T2 | Merged to `main` in pull requests #55 (`39b5626`), #57 (`610ca91`), and #59 (`ea74165`). `migrate-legacy --apply --user` registers bank, cash, card, cashback, and adjustment rows on or before the cutoff as `legacy` lines confirmed by that user. Consecutive bank rows that share a date, a description, and a sign become one line, and a fee or tax stays alone. Later bank, cash, and card rows are staged in `legacy_overlap`. A positive withdrawal is stored as a debit. `Cetelem -` and `Plutus -` choose those accounts; Plutus and Barclays are closed. A card line links to the free bank settlement on the same value date. Cashback is stored under its programme, and only Cetelem is active. A dated adjustment needs the two personal members. An undated label is reference income, fourteen months, from the sheet start. When a pending import matches staged rows of the same day and description whose amounts sum to the line, the proposal carries those parts. Confirming it removes the staged rows. A line that does not match still uses the classifier. |
-| P5 T3 | Merged to `main` in pull requests #61 (`df79610`) and #63 (`e7e9271`). `parity-report` prints monthly joint totals in legacy and corrected mode, and each adult's share of the joint total. It then compares those legacy totals with cached month cells found by header. Each column prints months compared, months equal, and the largest gap. Legacy mode omits health and any expense name outside the old column set. Cash and card rows are counted as `unscoped` because those sheets have no scope. The command does not register a line and does not print a description. |
-| P6 T1 | Merged to `main` in pull request #65 (`233770c`). `GET /api/v1/reports/joint` and `GET /api/v1/reports/members/{member_id}` total confirmed lines for `from`/`to`, in `corrected` or `legacy` mode, grouped by `month`, `semester`, or `year`. Legacy mode omits health. A member's share is the joint total times that member's basis points. Pending staged rows in the period are a count and a total, and they are not included in the figures. |
-| P9 T1 | `6b47f04` (PR #71). The engine image listens with `moneta serve` on port 8080. `GET /api/v1/health` does not touch the database. A bind outside the loopback needs `MONETA_TRUSTED_PROXY`. The image command does not register a line. `moneta worker` is still the library CLI, not this entry point. Container lint runs hadolint only. The nested ci-lint image is not readable from this repository, and the quality workflow still scans secrets. DOCKER-PERF-001 is recorded at 400 MB and 90% efficiency (ME-006) because the classifier wheels exceed 300 MB and security updates replace base files. The image installs the current bookworm security updates. CVEs with no bookworm fix are listed in `.trivyignore.yaml` until 2026-12-24. Grype fails only when a fixed package exists. |
-| P9 T2 | Tag `v0.1.0` is `7c1652b`. The index is `ghcr.io/pirlruc/moneta-engine@sha256:9ff48d8593f625529d4b85654b9049ba280490adc9b1ac9236efc56b85b95f73`. linux/amd64 is `sha256:4c7e670eece9b6465d1e6d4c74f3e3f1c1e767f9b210326f1d9d4748e39dc462`. linux/arm64 is `sha256:736d2cba3eb3f28cef065ef19b8e5cbafabfcf2ee1aa38dae98ec355ce6f4441`. Cosign validated the index signature. The SBOM is the build attestation. The OpenAPI asset matches `8886e2b54de46fa628784fb8c4f4086487049378d884380401ca2c86d1841efa`. [moneta-web](https://github.com/pirlruc/moneta-web) pins `v0.1.0` at `40b6c89` (PR #36). The image command does not register a line. |
-| P9 T3 | The catalog stack is [homelab-docker-catalog](https://github.com/NidavellirMetal/homelab-docker-catalog) `8b84229` (PR #95). The fleet submodule pin is [homelab-fleet-gitops](https://github.com/NidavellirMetal/homelab-fleet-gitops) `e413a7d` (PR #92). The three runtime keys are ciphertext in that repo (PR #91). The stack publishes no host ports. `moneta worker` on the published image still returns 2. The worker health check only imports `moneta.entry`. Nothing in the stack registers an imported line. |
-| P9 T4 | The fleet backup unit dumps the database with `pg_dump -Fc` and restores it with `pg_restore`. The timer unit is nightly (RPO 24 h, RTO 1 h). A throwaway PostgreSQL 18.6 pair round-tripped one probe row. `parity-report` on a synthetic workbook printed the joint column and exited 0. It does not read the restored database. The published image command is still `serve`. The homelab guests were not reachable, so the role was not applied there. |
-| P9 T5 | The authored backlog is `docs/issues.yml`. Completed epics are `done`. The image-size task is `done`. `docs/continuous-improvement.md` is the reviewer prompt. The manifest does not list every phase row. |
-| P6 T2 | Merged to `main` in pull request #67 (`0fc122c`). `GET /api/v1/reports/dashboard` returns one month: income, expenses, savings, the savings rate, invested amount, Cetelem cashback, pending count, category totals with a twelve-month average, the twelve months ending that month, a transfer figure, unexplained cash, the latest imports, and the top merchants. `GET /api/v1/reports/annual` stacks expense years. `GET /api/v1/reports/trends` and `GET /api/v1/reports/tags` read a period of at most 120 months. `GET /api/v1/reports/cashback` reads one programme year. `GET /api/v1/reports/cash` itemizes cash. `GET /api/v1/reports/card-reconciliation` compares each statement with its settlement. `GET /api/v1/exports/transactions.csv` streams one row per allocation in `pt-PT` or `en`, with `rfc4180` or `excel-pt`. Pending rows are counted and left out. The transfer figure is present only when exactly two adults have a personal scope. None of these routes registers a line. |
+| ME-001 to ME-006 | Released in 0.1.0. ME-006 (size deviation) ended with ME-007 |
+| ME-007, ME-OPS-001, PYDEVOPS-001 | Pins, workflows, and the Wolfi image: on `main` after the foundation pull request |
+| ME-008 | Open. HTTP edge, sign-in, and uploads |
+| ME-009 | Open. The 0.1.0 image runs only `serve`: it cannot migrate, create a user, or start the worker |
+| ME-010 | Open. An import uses only rules. History, model, links, and templates are not called |
+| ME-011 | Open. Success responses have no schema, and lists are ordered by a random id |
 
 ## Commands
 
 ```bash
 uv sync --frozen --all-packages --group dev
-bash scripts/check-ci-local.sh
-sh scripts/check-submodule-pins.sh
-sh scripts/check-no-data-files.sh
-```
-
-CI: `.github/workflows/ci.yml` calls pydevops `python-quality.yml` at High, `typecheck_strict`, `uv_workspace`, with `test_compose_file: docker-compose.test.yml` and service `postgres`. Schema tests inside that job reach Postgres at `host.docker.internal:54329`. A host run uses `localhost:54329`.
-
-```bash
 docker compose -f docker-compose.test.yml up --wait --detach
-uv run alembic upgrade head && uv run alembic check
+uv run pytest                      # about 45 seconds, in parallel
+sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 ```
+
+`check-ci-local.sh` runs its parts at the same time and writes a log for each one to `~/.cache/moneta-engine-ci/logs`.
 
 ## Layout
 
@@ -77,21 +39,22 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Known pitfalls
 
-- Publish smoke commands are split on spaces and must not contain quotes. Publish does not run container-structure-test: the pinned verifier tags the arm64 image and then requests amd64. The build job still runs that config.
-- `scripts/check-submodule-pins.sh` reads `HEAD:path`. Stage the gitlinks before the first commit, or the index fallback applies only when `HEAD` does not exist.
+- The image has no shell and no package manager. Its packages come from Wolfi, with pinned versions. A pin that Wolfi has removed fails the build: take the new version from `apk policy` in `wolfi-base`.
+- `pillow` and `pypdfium2` are not in the lock, on purpose. `pdfplumber` needs them only to draw a page.
+- `google-re2` has no musl wheel, so the image needs a glibc base. Keep `log_errors` off on its options: it writes the rejected pattern to stderr.
+- `ruff` is pinned to the version of the pinned `python-quality`. Another version formats differently, and then the local gate and CI disagree.
+- Each test process creates its own database on port 54329 and drops it. `DATABASE_URL` names the server.
+- `vulture_deptry_gate` is off in `ci.yml`, because it runs deptry at the workspace root. The `dead-code` job runs both tools for each member.
+- `scripts/export-openapi.py openapi.json` writes the contract. The local gate fails when the committed file is stale.
 - Personal data files are rejected even when gitignored if they get force-added. The check reads `git ls-files`.
 - `ghcr.io/pirlruc/ci-lint` and `ghcr.io/pirlruc/ci-python` are private. This repository can pull them after the package grant. `.syft.yaml` excludes the `.devops` checkout from the app SBOM so the toolchain's `filelock` findings are not scored as this application's.
 - Radon maintainability is per file and the floor is 40. Keep the rule walker split across `rules.py`, `rule_text.py`, and `rule_numbers.py`. Keep the evaluator split across `rule_compile.py`, `rule_nodes.py`, `rule_reference.py`, and `rule_values.py`. Keep ledger models split across `accounts`, `statement`, `transactions`, `import_rows`, `allocations`, `rule_tables`, `runs`, and `reporting`.
 - The allocation-sum trigger is deferred, so it fires at commit. A host pytest uses `localhost:54329`; the CI container uses `host.docker.internal:54329`.
 - Ruff `D107` is ignored. Google style and pydoclint document `__init__` on the class.
-- CI branch coverage includes migrations and tests. Local pytest does not. Pylint cannot import `auth_support` unless `[tool.pylint.main] init-hook` appends `api/tests`.
-- `scripts/export-openapi.py` writes `openapi.json` from the registered routes without opening a database. The diff workflow runs `scripts/openapi-diff.sh` from this repository. A missing script fails the job once the document exists on the base ref.
-- `Problem.code` is an open string in `openapi.json`. The web catalog check reads an error-code enum and currently matches an empty set.
 - The parse pool is one `forkserver` process per file. That process sets `RLIMIT_AS` to 512 MiB and `RLIMIT_CPU` to 30 seconds, and a timeout terminates it. `ParseError` carries a code, a row, and a column name, never cell text.
 - Workbook, CSV, and PDF fixtures are built in the test process. A statement file is not committed. The data-file check requires `SYNTHETIC-FIXTURE` on any synthetic fixture that is committed. An account hint is part of the parse result and must not be written to a log.
 - The legacy reader locates a table by a contiguous header, not by a sheet name. Header labels are the contract. An anomaly records the table, the spreadsheet row, and a code (`bad_date`, `bad_amount`, `incomplete`). It does not record cell text. The xlsb success path is exercised with a stand-in book.
 - `python -m moneta_ingest <path>` prints word positions for a local PDF and writes nothing. Its output stays on the terminal.
-- `google-re2` is a manylinux wheel (BSD). Keep `log_errors` off on its options. Turning it on writes the rejected pattern to stderr.
 - scikit-learn stays in process. Do not write the fitted heads to disk. A retrain job stores metrics only. The nightly queue is 03:00 UTC, and the confirmation debounce is 60 seconds after every 20 registered lines.
 - Archiving a rule clears `priority` in the same update that sets `archived_at`. Restoring computes the next priority first, then clears `archived_at`. A query between the two assignments flushes a row the check rejects. An omitted priority is last (`max + 10`), not an overlap slot. Reorder locks `ruleset_version`. Saving a rule queues `reclassify_staging` and still does not register a line. A pending row with `edited` set is not overwritten. The rule test scans at most 50 000 registered lines. An in-memory pass of 50 000 identical synthetic lines took 0.150 s.
 - A rule export contains merchant names. `*.moneta-rules.json` is gitignored. Do not commit an export. Lint debounce is not the inbox reclassify. Suggestion accept does not save a rule. Alias recompute does not set `updated_at`, so a later revert does not treat that line as edited. Correction-count suggestions are not implemented.
@@ -107,74 +70,7 @@ uv run alembic upgrade head && uv run alembic check
 
 ## Suggested next work
 
-1. No further phase-table slice. Apply the fleet `stack_backup` role when the guests are reachable. The published image command is still only `serve`. `moneta worker` returns 2. Do not register an imported line without confirmation.
-
-## Recent history
-
-- The fleet backup unit dumps Postgres with `pg_dump -Fc`. A throwaway restore returned the probe row. `parity-report` does not read that database.
-- Catalog `8b84229` and fleet `e413a7d` pin the homelab stack. The published image command is still only `serve`.
-- `7c1652b` — `v0.1.0` publishes the signed image (PR #76). The index digest is `sha256:9ff48d8593f625529d4b85654b9049ba280490adc9b1ac9236efc56b85b95f73`.
-- `6b47f04` — `feat(image): serve the ledger API from a pinned image` (PR #71). `moneta serve` listens on port 8080 and does not register a line.
-- `chore(scaffold): bootstrap the moneta-engine workspace` — pins, four members, data-file guard, CI caller. On `feature-bootstrap`.
-- Pull request #2 merged the contracts onto `main` (`69401e6`).
-- Pull request #3 merged the ledger schema onto `main` (`73b2a1c`).
-- Pull request #4 merged sign-in onto `main` (`44d1f8f`). Sessions store HMAC-SHA256 digests. Login is the only mutation without a CSRF header. Lockout is in-process.
-- Pull request #6 merged the household and taxonomy routes onto `main` (`9d9b43b`). Lists are cursor pages. A subcategory merge rewrites references and deletes the source. Seeded category labels are checked for pt-PT and en.
-- Pull request #8 merged the OpenAPI export onto `main` (`4753819`). `scripts/export-openapi.py` writes `openapi.json`. The diff workflow treats a new document as new.
-- [moneta-web](https://github.com/pirlruc/moneta-web) pull request #2 merged the coverage fix onto its `main` (`4e532b7`). Node's lcov reporter needs `coverage/` to exist, and a bare `coverage/` gitignore hid `src/coverage`.
-- [moneta-web](https://github.com/pirlruc/moneta-web) pull request #3 merged the typed client (`8004f0b`). Login is the only mutation that omits `X-CSRF-Token`.
-- [moneta-web](https://github.com/pirlruc/moneta-web) pull request #4 merged catalog checks and the pre-login locale (`94753ef`).
-- [moneta-web](https://github.com/pirlruc/moneta-web) pull request #5 merged the login shell (`30f2e99`). Sign-in keeps invalid credentials and lockout on the form, then opens `/dashboard` in the server locale.
-- Pull request #13 merged the login-shell handoff (`c6da5cf`).
-- Ingest accepts PDF, OLE2, xlsx, and delimited text by signature. Random bytes raise `ParseError` and nothing is written to the ledger.
-- Pull request #14 merged sniffing onto `main` (`a43505c`). Each file is parsed in its own process.
-- Pull request #15 merged description folding and fingerprints onto `main` (`da7e43d`).
-- Pull request #16 merged the checking-account workbook and CSV parsers onto `main` (`733d858`). A balance gap is a warning.
-- Pull request #17 merged the card-statement PDF parser onto `main` (`764f5b2`). Fixtures are drawn in the test process.
-- Pull request #18 merged the card-parser handoff onto `main` (`961def7`).
-- Pull request #19 merged the legacy workbook reader onto `main` (`8bc6f5f`). A bad cell is an anomaly code. Nothing is registered.
-- Pull request #20 merged the workbook handoff onto `main` (`460017c`).
-- Pull request #21 merged allocation onto `main` (`6664ca0`). A template proposes drafts and does not register the line.
-- Pull request #22 merged the allocation handoff onto `main` (`5472845`).
-- Pull request #23 merged the linkers onto `main` (`2213a4d`). A proposal does not register either side. The cash mirror waits for confirmation.
-- Pull request #24 merged the linker handoff onto `main` (`e25348d`).
-- Pull request #25 merged RE2 pattern compilation onto `main` (`6dd59e1`). An invalid pattern is a contract error and is not written to the process log.
-- Pull request #26 merged the RE2 handoff onto `main` (`17bdf40`).
-- Pull request #27 merged rule evaluation onto `main` (`6ca72ac`). The first classify or split decides, tag rules add tags, and the reference walk agrees. Nothing is registered.
-- Pull request #28 merged the evaluator handoff onto `main` (`f14a3d8`).
-- Pull request #29 merged rule lint and suggestions onto `main` (`85962fd`). A suggestion does not create a rule, and nothing is registered.
-- Pull request #30 merged the lint handoff onto `main` (`9f08ef6`).
-- Pull request #31 merged history matching and the in-memory model onto `main` (`2895848`). The high-confidence threshold stays at or above 0.85. Nothing is registered.
-- Pull request #32 merged the history-model handoff onto `main` (`93a98c4`).
-- `classify_batch` proposes one label per line and can explain which step won. Nothing is registered.
-- Pull request #33 merged pipeline orchestration onto `main` (`dbf1b0a`). A proposal does not register a line.
-- Pull request #34 merged the pipeline handoff onto `main` (`e5d22b4`).
-- Pull request #35 merged the import inbox onto `main` (`26da215`). An upload is staged. The same file is refused, an exact line is skipped, and a close line stays pending. Revert discards the inbox and this batch's registered lines. The upload does not register a line.
-- Pull request #36 merged the import handoff onto `main` (`b59cf64`).
-- Pull request #37 merged inbox confirmation onto `main` (`f4655d5`). Confirm registers a staged row when the proposal hash matches, and a bulk confirm checks the per-scope attestation. Skip and reopen do not register a line.
-- Pull request #38 merged the inbox-confirmation handoff onto `main` (`abbb0cb`).
-- Pull request #39 merged the transactions API onto `main` (`c812b76`). A note, the parts, a bulk label change, and a manual link edit the line and bump `updated_at`. A cash form registers a line. The allocation-sum trigger is `422 allocation_sum_mismatch`. An imported line is still registered only through confirm.
-- Pull request #40 merged the transactions handoff onto `main` (`2c355c8`).
-- Pull request #41 merged split templates and scope attestation onto `main` (`5c7b49a`). A preview proposes parts and does not register a line. A scope move on a registered line requires an attestation, and a mismatch writes nothing.
-- Pull request #42 merged the split-template handoff onto `main` (`592ec51`).
-- Pull request #43 merged the retrain worker onto `main` (`3fb1d80`). `GET /api/v1/model` reads the active run and `POST /api/v1/model:retrain` queues one. The fitted heads stay in memory. A job does not register a line.
-- Pull request #44 merged the retrain handoff onto `main` (`56eb739`).
-- Pull request #45 merged rule lifecycle onto `main` (`fb0550c`). `If-Match` is the rule version. A category, subcategory, or template an active rule names stays unless `disable_rules=true`. A rule does not register a line.
-- Pull request #46 merged the rule-lifecycle handoff onto `main` (`f892406`).
-- Pull request #47 merged rule testing and inbox refresh onto `main` (`2639f5e`). `rules:validate`, `rules:test`, `from-transaction`, and `transactions/{id}/explain` try a draft or explain a line. Saving a rule queues `reclassify_staging` for each open batch. An edited inbox row is left alone. Nothing is registered.
-- Pull request #48 merged the rule-test handoff onto `main` (`99d02c0`).
-- Pull request #49 merged reclassify runs onto `main` (`8bd86a3`). A preview does not change a registered line until a person accepts it. Revert leaves a line that was edited after the apply. Nothing is registered.
-- Pull request #51 merged lint, suggestions, and portable rules onto `main` (`ea4a797`). A finding, a suggestion, an export, and an alias recompute do not register a line.
-- Pull request #52 merged the ruleset-diagnostics handoff onto `main` (`013d6c3`).
-- Pull request #53 merged the legacy label map onto `main` (`70a3014`). A dry run writes the label map and scopes. `--apply` does not read the file. Nothing is registered.
-- Pull request #55 merged legacy bank apply onto `main` (`39b5626`). `--apply --user` registers bank lines and stages later rows. A dry run still registers nothing.
-- Pull request #57 merged legacy cash, card, cashback, and adjustment apply onto `main` (`610ca91`). A positive withdrawal is stored as a debit. A card line links to a free bank settlement.
-- Pull request #59 merged overlap carry onto `main` (`ea74165`). A confirmed import that matches staged rows keeps those labels and removes the rows. A line that does not match still uses the classifier.
-- Pull request #61 merged the parity report onto `main` (`df79610`). It prints recomputed monthly totals and does not register a line.
-- Pull request #63 merged the cached-cell comparison onto `main` (`e7e9271`). A recognised column prints months compared, months equal, and the largest gap. The command still does not register a line.
-- Pull request #65 merged joint and member reports onto `main` (`233770c`). Pending rows are counted and left out of the totals.
-- Pull request #67 merged the remaining report routes onto `main` (`0fc122c`). Dashboard, annual, trends, tags, cash, cashback, card reconciliation, and the CSV export count pending rows and do not register a line. The private workbook directory was not present, so the workbook was not read.
-- Pull request #69 merged import history onto `main` (`2c73a91`). Listing a batch does not register a line. The stored file name is the uploaded name.
+ME-008, then ME-009, ME-010, and ME-011. Release 0.2.0 after them, because the web client pins the published contract.
 
 ## Auth notes
 
@@ -184,4 +80,4 @@ uv run alembic upgrade head && uv run alembic check
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
-*Last updated: 2026-12-13 (P9 T5 authored backlog and reviewer prompt).*
+*Last updated: 2026-12-25 (pins, shared workflows, Wolfi image).*

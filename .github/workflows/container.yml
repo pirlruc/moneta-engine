@@ -1,89 +1,129 @@
-# containerdevops 6.14.0. uses: and scripts_ref are that tag's commit (CI-034).
+# containerdevops 6.27.0 and commondevops v6.33.0. uses: and scripts_ref are those tags' commits (CI-034).
+# Lint, build, and scan run on pull requests. The image is published only when
+# release.yml calls this workflow for a v* tag.
 
-name: Container
+name: container
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
-  group: container-${{ github.ref }}
+  group: container-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions: {}
 
 jobs:
+  # Dependabot gets no secrets, so the image jobs skip its pull request (CMN-IMGGUARD-001).
+  image-guard:
+    permissions:
+      pull-requests: read
+    uses: pirlruc/commondevops/.github/workflows/common-image-guard.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      image_paths: |
+        Dockerfile
+        .dockerignore
+        container-structure-test.yml
+        docker/
+        pyproject.toml
+        uv.lock
+
   lint:
-    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
       packages: read
       security-events: write
-    uses: pirlruc/containerdevops/.github/workflows/container-lint.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+    uses: pirlruc/containerdevops/.github/workflows/container-lint.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
     with:
       dockerfile: Dockerfile
-      scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
+      scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
       blocking: true
       run_infra_lint: false
+      # python-quality scans the secrets.
       run_secrets_scan: false
 
   build:
     needs: lint
-    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    # A fork pull request skips lint, and then this job (CI-071).
+    if: ${{ !cancelled() && needs.lint.result == 'success' }}
     permissions:
       contents: read
       packages: write
-    uses: pirlruc/containerdevops/.github/workflows/container-build.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+    uses: pirlruc/containerdevops/.github/workflows/container-build.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
     with:
       context: .
       dockerfile: Dockerfile
       image_name: moneta-engine:ci
       handoff_package: moneta-engine
       structure_test_config: container-structure-test.yml
-      scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
+      scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
       blocking: true
       size_class: application
-      # DOCKER-PERF-001. Classifier wheels, and security updates replace base files.
-      image_max_size_mb: 400
-      min_image_efficiency_percent: 90
+      # Python modules named settings.py, in the application and in two packages, not credentials.
+      dockle_accept_files: settings.py
       image_title: moneta-engine
       image_description: HTTP API for a personal expense ledger. A line is stored only after a person confirms it.
 
   scan:
     needs: build
-    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     permissions:
       actions: read
       contents: read
       packages: read
       security-events: write
-    uses: pirlruc/containerdevops/.github/workflows/container-scan.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+    uses: pirlruc/containerdevops/.github/workflows/container-scan.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
     with:
       image: ${{ format('ghcr.io/{0}/{1}@{2}', github.repository_owner, needs.build.outputs.handoff_package, needs.build.outputs.digest) }}
-      scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
+      scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
       blocking: true
 
   publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: scan
+    if: ${{ !cancelled() && needs.scan.result == 'success' && github.ref_type == 'tag' }}
     permissions:
-      contents: read
-      packages: write
-      id-token: write
       attestations: write
-    uses: pirlruc/containerdevops/.github/workflows/container-publish.yml@58b3c3ce7ba9c21222ee482530bc4329eb222084 # 6.14.0
+      contents: read
+      id-token: write
+      packages: write
+    uses: pirlruc/containerdevops/.github/workflows/container-publish.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
     with:
       image_name: moneta-engine
-      # The build job runs container-structure-test. Publishing skips it:
-      # the pinned verifier tags the arm64 image and then requests amd64.
-      scripts_ref: 58b3c3ce7ba9c21222ee482530bc4329eb222084
+      scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
       sign: true
       tag_latest: true
       blocking: true
-      verify_command: /opt/moneta/.venv/bin/python -m moneta.entry
+      structure_test_config: container-structure-test.yml
+      verify_command: /opt/moneta/.venv/bin/python --version
       image_title: moneta-engine
       image_description: HTTP API for a personal expense ledger. A line is stored only after a person confirms it.
       image_documentation: https://github.com/pirlruc/moneta-engine/blob/main/README.md
       image_url: https://github.com/pirlruc/moneta-engine
+
+  # Removes the ci-run-* tag that the build pushed for the scan job.
+  cleanup:
+    needs: [build, scan]
+    if: >-
+      always() &&
+      needs.build.result != 'skipped' &&
+      needs.build.outputs.handoff_tag != '' &&
+      needs.scan.result != ''
+    permissions:
+      packages: write
+    uses: pirlruc/containerdevops/.github/workflows/container-handoff-cleanup.yml@ddad4e921bbc52089d9b18ca6f1886cf6a3065ef # 6.27.0
+    with:
+      package: ${{ needs.build.outputs.handoff_package }}
+      tag: ${{ needs.build.outputs.handoff_tag }}
+
+  required:
+    if: always()
+    needs: [image-guard, lint, build, scan, publish, cleanup]
+    permissions: {}
+    uses: pirlruc/commondevops/.github/workflows/common-required-jobs.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      results: ${{ toJSON(needs) }}

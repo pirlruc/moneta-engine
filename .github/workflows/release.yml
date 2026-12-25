@@ -1,4 +1,7 @@
-# On a version tag, publish the OpenAPI document as a release asset.
+# Tag push runs the whole release in one run: version check, supply chain, the signed image, the
+# GitHub release, and the digest table in the release notes (CMN-REL-001). A release that
+# GITHUB_TOKEN creates raises no `release` event, so nothing here waits for one. The image
+# publish signs the container. Pins are commondevops v6.33.0 (CI-034).
 
 name: release
 
@@ -6,34 +9,90 @@ on:
   push:
     tags: ["v*"]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions: {}
 
 jobs:
-  openapi-asset:
+  # The first job: every version source has to match the tag, and no release may exist for it.
+  version-preflight:
+    permissions:
+      contents: read
+    uses: pirlruc/commondevops/.github/workflows/common-version-preflight.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      sources: |
+        pyproject.toml#project.version
+        api/pyproject.toml#project.version
+        contracts/pyproject.toml#project.version
+        ingest/pyproject.toml#project.version
+        classify/pyproject.toml#project.version
+        openapi.json#info.version
+        Dockerfile|org\.opencontainers\.image\.version="([^"]+)"
+        CHANGELOG.md|^## \[(\d+\.\d+\.\d+)\]
+
+  version:
+    needs: version-preflight
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      number: ${{ steps.number.outputs.number }}
+    steps:
+      - id: number
+        env:
+          TAG: ${{ github.ref_name }}
+        run: echo "number=${TAG#v}" >>"${GITHUB_OUTPUT}"
+
+  supply-chain:
+    needs: version-preflight
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      security-events: write
+    uses: pirlruc/commondevops/.github/workflows/common-supply-chain.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      blocking: true
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
+      # The default job image is a private package that this repository cannot pull.
+      container_image: ghcr.io/catthehacker/ubuntu:act-24.04@sha256:dff4ec57d90046a7283aafc314298380be82bfeccb9ad0f1b36c4ebe74aabe78
+      mount_runner_git: false
+      install_runner_packages: true
+      license_engine: spdx-deny
+      license_deny_list: '["AGPL-3.0-only","AGPL-3.0-or-later","SSPL-1.0","BUSL-1.1","CC-BY-NC-4.0","CC-BY-NC-SA-4.0","CC-BY-NC-ND-4.0","Commons-Clause","GPL-2.0-only","CDDL-1.0","CDDL-1.1","EPL-1.0","MPL-1.1","BSD-4-Clause","CPL-1.0"]'
+
+  images:
+    needs: [version-preflight, supply-chain]
+    permissions:
+      actions: read
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+      pull-requests: read
+      security-events: write
+    uses: ./.github/workflows/container.yml
+
+  # The OpenAPI document is an asset with a checksum, a signature, and provenance (SC-SIGN-001).
+  release:
+    needs: [supply-chain, images]
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    uses: pirlruc/commondevops/.github/workflows/common-release-sign.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      tag: ${{ github.ref_name }}
+      attach_sbom: true
+      static_files: openapi.json
+
+  release-digests:
+    needs: [version, release, images]
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          python-version: "3.13"
-
-      - name: Install the workspace
-        run: uv sync --frozen --all-packages --no-dev
-
-      - name: Export the OpenAPI document
-        run: uv run --frozen --no-sync python scripts/export-openapi.py openapi.json
-
-      - name: Attach the document to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          tag="${GITHUB_REF_NAME}"
-          gh release view "${tag}" >/dev/null 2>&1 || gh release create "${tag}" --title "${tag}" --notes "OpenAPI document for ${tag}."
-          gh release upload "${tag}" openapi.json --clobber
+      packages: read
+    uses: pirlruc/commondevops/.github/workflows/common-release-digests.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      images: ${{ format('ghcr.io/{0}/moneta-engine:{1}', github.repository_owner, needs.version.outputs.number) }}

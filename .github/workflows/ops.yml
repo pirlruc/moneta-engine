@@ -1,0 +1,91 @@
+# Repository checks from commondevops v6.33.0. scripts_ref equals the uses: SHA (CI-034).
+# The guardrails repository is private, so four jobs need a token that reads it.
+# Secrets and supply chain stay on python-quality.
+
+name: ops
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  docs:
+    permissions:
+      contents: read
+    uses: pirlruc/commondevops/.github/workflows/common-doc-verify.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
+
+  policy:
+    permissions:
+      contents: read
+      actions: read
+    uses: pirlruc/commondevops/.github/workflows/common-policy.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    secrets:
+      guardrails_token: ${{ secrets.GUARDRAILS_READ_TOKEN || secrets.DEPENDABOT_GITHUB_TOKEN }}
+
+  pins:
+    permissions:
+      contents: read
+    uses: pirlruc/commondevops/.github/workflows/common-pins-verify.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      pin_script: scripts/check-submodule-pins.sh
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
+
+  scaffold-verify:
+    permissions:
+      contents: read
+      issues: read
+    uses: pirlruc/commondevops/.github/workflows/common-scaffold-verify.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      blocking: true
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
+    secrets:
+      packs_token: ${{ secrets.GUARDRAILS_READ_TOKEN || secrets.DEPENDABOT_GITHUB_TOKEN }}
+
+  threshold-drift:
+    permissions:
+      contents: read
+    uses: pirlruc/commondevops/.github/workflows/common-threshold-drift.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      drift_script: scripts/check-threshold-drift.sh
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
+    secrets:
+      checkout_token: ${{ secrets.GUARDRAILS_READ_TOKEN || secrets.DEPENDABOT_GITHUB_TOKEN }}
+
+  suppressions:
+    permissions:
+      contents: read
+    uses: pirlruc/commondevops/.github/workflows/common-suppression-diff.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      blocking: true
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341
+
+  # Upgrades a database that holds rows from the last release tag, then replays the new
+  # migrations down and up (SQL-TEST-001, SQL-TEST-002). Every step is scripts/migration-step.sh.
+  migration:
+    permissions:
+      contents: read
+    uses: pirlruc/commondevops/.github/workflows/common-migration.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      setup_command: CURRENT_TREE="${PWD}" bash scripts/migration-step.sh setup
+      upgrade_command: bash "${CURRENT_TREE}/scripts/migration-step.sh" upgrade
+      downgrade_command: bash "${CURRENT_TREE}/scripts/migration-step.sh" downgrade
+      seed_command: bash "${CURRENT_TREE}/scripts/migration-step.sh" seed
+      counts_command: bash "${CURRENT_TREE}/scripts/migration-step.sh" counts
+      revision_command: bash "${CURRENT_TREE}/scripts/migration-step.sh" revision
+
+  required:
+    if: always()
+    needs: [docs, policy, pins, scaffold-verify, threshold-drift, suppressions, migration]
+    permissions: {}
+    uses: pirlruc/commondevops/.github/workflows/common-required-jobs.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
+    with:
+      results: ${{ toJSON(needs) }}
