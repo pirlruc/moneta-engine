@@ -247,17 +247,15 @@ def _wipe(db: Session) -> None:
     """Remove the jobs and the counter this file created."""
     db.execute(
         delete(Job).where(
-            Job.kind.in_(
-                (
-                    "retrain_model",
-                    "parse_import",
-                    "reclassify_staging",
-                    "apply_reclassify_run",
-                    "lint_rules",
-                    "suggest_rules",
-                    "recompute_merchant_keys",
-                )
-            )
+            Job.kind.in_((
+                "retrain_model",
+                "parse_import",
+                "reclassify_staging",
+                "apply_reclassify_run",
+                "lint_rules",
+                "suggest_rules",
+                "recompute_merchant_keys",
+            ))
         )
     )
     db.execute(delete(Setting).where(Setting.key == "confirmations_since_retrain"))

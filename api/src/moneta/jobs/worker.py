@@ -11,11 +11,12 @@ from sqlalchemy.orm import Session as DbSession
 from moneta.jobs.diagnostics import run_lint
 from moneta.jobs.memory import loaded
 from moneta.jobs.merchants import recompute
-from moneta.jobs.refresh import batch_of, refresh_batch
+from moneta.jobs.refresh import refresh_batch
 from moneta.jobs.retrain import retrain
 from moneta.jobs.schedule import schedule_nightly
 from moneta.jobs.suggest import run_suggest
 from moneta.models import Job, ModelRun
+from moneta.reading import uuid_of
 from moneta.runs.perform import perform
 from moneta.runs.prune import prune_runs
 
@@ -91,7 +92,7 @@ def _reclassify(db: DbSession, job: Job) -> None:
     Raises:
         ValueError: The payload has no batch.
     """
-    batch_id = batch_of(job.payload)
+    batch_id = uuid_of(job.payload.get("batch_id"))
     if batch_id is None:
         message = job.kind
         raise ValueError(message)

@@ -8,3 +8,6 @@ docs
 .github
 coverage
 **/tests
+.cache
+**/*.egg-info
+.hypothesis

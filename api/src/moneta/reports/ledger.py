@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.models import Allocation, Category, ImportRow, Scope, ScopeShare, Txn
+from moneta.reading import day_of
 from moneta.reports.columns import Slice, month_of
 from moneta.reports.kinds import classify
 
@@ -157,27 +158,13 @@ def _pending_amount(parsed: object, start: date, end: date) -> int | None:
     """
     if not isinstance(parsed, dict):
         return None
-    day = _day(parsed.get("value_date"))
+    day = day_of(parsed.get("value_date"))
     amount = parsed.get("amount_minor")
     if day is None or not start <= day <= end:
         return None
     if isinstance(amount, bool) or not isinstance(amount, int):
         return None
     return amount
-
-
-def _day(value: object) -> date | None:
-    """Read an ISO date.
-
-    Returns:
-        The day, or None when the text is not a date.
-    """
-    if not isinstance(value, str):
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        return None
 
 
 def _strings(label: object) -> dict[str, str]:

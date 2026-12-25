@@ -1,4 +1,4 @@
-# pydevops python-quality. Pin is the peeled commit of annotated tag 3.11.3
+# pydevops python-quality. Pin is the peeled commit of annotated tag 4.1.0
 # (CI-018 / CI-034): uses: and devops_ref are the same SHA.
 
 name: ci
@@ -20,10 +20,10 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
-      actions: write
+      actions: read
       packages: read
       pull-requests: write
-    uses: pirlruc/pydevops/.github/workflows/python-quality.yml@8b0d7d083c04057c9bc04d3f93db44561925fe59 # 3.11.3
+    uses: pirlruc/pydevops/.github/workflows/python-quality.yml@c062711dfefb96233b34f7ed4cd115f080213a96 # 4.1.0
     with:
       strictness_level: High
       docstring_format: Google
@@ -34,7 +34,25 @@ jobs:
       working_directory: .
       python_version: "3.13"
       devops_repository: pirlruc/pydevops
-      devops_ref: 8b0d7d083c04057c9bc04d3f93db44561925fe59 # 3.11.3
+      devops_ref: c062711dfefb96233b34f7ed4cd115f080213a96 # 4.1.0
       app_install_command: uv sync --frozen --all-packages --all-groups
       test_compose_file: docker-compose.test.yml
       test_compose_services: postgres
+
+  # vulture_deptry_gate runs deptry at the workspace root, which has no dependencies of its own.
+  # This job runs both tools for each member (PY-QUAL-003).
+  dead-code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8.0.0
+        with:
+          version: 0.14.0
+          python-version: "3.13"
+      - run: uv sync --frozen --all-packages --group dev
+      - run: sh scripts/check-dead-code.sh

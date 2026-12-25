@@ -1,6 +1,6 @@
 ---
 description: Prove MCP-* gates before finishing MCP server or client edits
-globs: "**/.cursor/mcp.json,**/mcp.json"
+globs: "**/mcp.json,**/.mcp.json,**/mcp_config.json"
 alwaysApply: false
 ---
 

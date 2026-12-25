@@ -210,3 +210,435 @@ milestones:
               - The container build measures the rootfs against 400 MB
             guardrail_refs:
               - DOCKER-PERF-001
+  - name: Phase 2 — Modernization
+    epics:
+      - id: ME-OPS-001
+        status: open
+        title: Test the migrations with data and run the contract check from its pin
+        overview:
+          problem: >-
+            No workflow upgrades a database that has rows and replays the
+            new migrations. scripts/openapi-diff.sh is a copy of a shared
+            script.
+          goal: >-
+            The shared workflows run in CI, and the copy is gone.
+        decision: >-
+          In the context of an API with a database and a published contract,
+          facing migrations that are tested on an empty database and a
+          copied diff script, we decided to call the shared migration and
+          contract workflows, to achieve an upgrade that is proved with
+          rows, accepting a database service in CI.
+        acceptance_criteria:
+          - common-migration upgrades a database with rows from the last release, and replays the new migrations
+          - common-openapi-diff is pinned at v6.33.0 and compares with a base that exists
+          - scripts/openapi-diff.sh is removed, and the local parity script uses the pinned one
+        guardrail_refs:
+          - CI-034
+          - CI-035
+          - CI-008
+        tasks:
+          - id: ME-OPS-001-T1
+            status: open
+            title: Add the migration job, move the pin, and delete the copy
+            instructions:
+              files:
+                - .github/workflows/ops.yml
+                - .github/workflows/openapi.yml
+                - scripts/migration-step.sh
+                - scripts/check-ci-local.sh
+            verification:
+              - sh scripts/check-ci-local.sh
+              - A migration that drops a row fails in a trial run
+            guardrail_refs:
+              - CI-034
+              - CI-035
+              - CI-008
+      - id: PYDEVOPS-001
+        status: open
+        title: Call the pydevops 4.1.0 reusables
+        overview:
+          problem: >-
+            ci.yml pins pydevops 3.11.3. Later releases count modules that
+            no test imports, fail on a missing tool, and read the mutation
+            floor from the guardrails profile. python-quality no longer
+            needs actions write.
+          goal: >-
+            Every pydevops call pins the 4.1.0 commit, the quality job is
+            green, and each new gate runs or has a recorded reason why it
+            does not apply.
+        decision: >-
+          In the context of the CI and release workflows, facing pins on
+          older pydevops releases, we decided to re-pin every pydevops call
+          to 4.1.0, to achieve one tagged pin with the stricter coverage and
+          mutation gates, accepting fixes in this repository where a
+          stricter gate turns red.
+        acceptance_criteria:
+          - Every pydevops uses pins the commit of 4.1.0
+          - The quality job is green on the pull request, and no gate is lowered or suppressed
+          - No pydevops caller job grants actions write
+        guardrail_refs:
+          - CI-025
+          - CI-058
+          - CI-067
+          - PY-TEST-002
+          - PY-TEST-005
+        tasks:
+          - id: PYDEVOPS-001-T1
+            status: open
+            title: Re-pin the pydevops calls to 4.1.0
+            instructions:
+              files:
+                - .github/workflows/ci.yml
+            verification:
+              - Every pydevops ref in .github/workflows is the 4.1.0 commit
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - CI-025
+              - CI-058
+          - id: PYDEVOPS-001-T2
+            status: open
+            title: Turn on the new gates that apply
+            instructions:
+              files:
+                - .github/workflows/ci.yml
+                - .github/workflows/mutation.yml
+            verification:
+              - The pull request lists vulture_deptry_gate, hypothesis_profile, and the mutation run, with the reason when one is off
+            guardrail_refs:
+              - PY-QUAL-003
+              - PY-TEST-004
+              - PY-TEST-005
+      - id: ME-007
+        status: open
+        title: Ship the engine on a base without waived vulnerabilities
+        overview:
+          problem: >-
+            Eleven waivers and two size deviations ended on 2026-12-24, and
+            the scan of the released image fails. The local gate is also
+            red, and part of the test suite passes only on a new database.
+          goal: >-
+            An image whose scan needs no waiver, a green local gate, and a
+            test suite that can run twice.
+        decision: >-
+          In the context of an image that carries compiled wheels for glibc,
+          facing Debian packages with no fixed version, we decided to build
+          a root filesystem without a shell from Wolfi packages, to achieve
+          a scan with no waived finding and a smaller image, accepting
+          package pins that move with each refresh.
+        acceptance_criteria:
+          - The container scan passes with an empty ignore list
+          - docs/guardrail-deviations.yml has no entry that is past its review date
+          - The test suite passes twice in a row on the same server, and in parallel
+        guardrail_refs:
+          - DOCKER-BUILD-002
+          - DOCKER-BUILD-008
+          - DOCKER-PERF-001
+          - DOCKER-SEC-001
+          - CI-008
+        tasks:
+          - id: ME-007-T1
+            status: open
+            title: Give each test run its own database
+            instructions:
+              files:
+                - api/tests/conftest.py
+                - docker-compose.test.yml
+                - pyproject.toml
+            verification:
+              - uv run pytest passes twice in a row
+            guardrail_refs:
+              - PY-TEST-002
+              - CI-008
+          - id: ME-007-T2
+            status: open
+            title: Build the runtime from Wolfi packages
+            instructions:
+              files:
+                - Dockerfile
+                - .trivyignore.yaml
+                - .grype.yaml
+                - docs/guardrail-deviations.yml
+            verification:
+              - The scan reports no HIGH or CRITICAL finding
+            guardrail_refs:
+              - DOCKER-BUILD-008
+              - DOCKER-SEC-001
+              - DOCKER-PERF-001
+          - id: ME-007-T3
+            status: open
+            title: Move the pins and call the shared repository checks
+            instructions:
+              files:
+                - .github/workflows
+                - .gitmodules
+                - scripts/check-ci-local.sh
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - CI-018
+              - CI-034
+      - id: ME-008
+        status: open
+        title: Harden the HTTP edge, sign-in, and uploads
+        overview:
+          problem: >-
+            The client address comes from a header that the client writes.
+            An unknown user is never locked out. An upload blocks every
+            other request, and a result above 64 KiB is reported as a
+            timeout.
+          goal: >-
+            Sign-in, proxy handling, uploads, and exports that hold against
+            a hostile client.
+        decision: >-
+          In the context of a ledger behind a reverse proxy, facing forged
+          addresses, user enumeration, and uploads that block the server, we
+          decided on a list of trusted proxy networks, a bounded limiter for
+          user and address together, a streamed body limit, and parsing
+          outside the event loop, to achieve a service that stays available
+          and says nothing about accounts, accepting a proxy setting that
+          each deployment must fill in.
+        acceptance_criteria:
+          - A forged X-Forwarded-For value does not change the address of the limiter
+          - An unknown user and a known user get the same answers in the same order, also when locked
+          - The health check answers while a slow file is parsed
+          - A statement whose result is larger than 64 KiB is imported
+          - A text cell that starts a formula is exported as text
+        guardrail_refs:
+          - APP-HTTP-007
+          - APP-AUTH-002
+          - APP-SHEET-001
+          - APP-SHEET-002
+          - PY-CONC-001
+          - PY-CONC-003
+        tasks:
+          - id: ME-008-T1
+            status: open
+            title: Resolve the client address from trusted proxies
+            instructions:
+              files:
+                - api/src/moneta/auth/client_address.py
+                - api/src/moneta/settings.py
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - APP-HTTP-007
+          - id: ME-008-T2
+            status: open
+            title: Bound the login limiter and treat unknown users alike
+            instructions:
+              files:
+                - api/src/moneta/auth/throttle.py
+                - api/src/moneta/auth/service.py
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - APP-AUTH-002
+              - PY-CONC-003
+          - id: ME-008-T3
+            status: open
+            title: Limit bodies, set headers, and answer 500 without details
+            instructions:
+              files:
+                - api/src/moneta/middleware.py
+                - api/src/moneta/app.py
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - APP-HTTP-001
+          - id: ME-008-T4
+            status: open
+            title: Parse uploads outside the event loop
+            instructions:
+              files:
+                - api/src/moneta/routes/imports.py
+                - api/src/moneta/staging/receive.py
+                - ingest/src/moneta_ingest/sandbox.py
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - PY-CONC-001
+              - PY-CONC-002
+              - APP-SHEET-002
+          - id: ME-008-T5
+            status: open
+            title: Neutralize formulas in the CSV export
+            instructions:
+              files:
+                - api/src/moneta/reports/export_csv.py
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - APP-SHEET-001
+      - id: ME-009
+        status: open
+        title: Operate the ledger from the published image
+        overview:
+          problem: >-
+            The image accepts only serve. An operator cannot migrate a
+            database, create a user, or run the worker with it.
+          goal: >-
+            Every documented command runs from the image, and a compose file
+            starts the product.
+        decision: >-
+          In the context of a household that installs the published image,
+          facing commands that exist only as library functions, we decided
+          one entry point with serve, worker, db, user, and import commands,
+          to achieve an installation that needs no source checkout,
+          accepting a longer list of commands to keep compatible.
+        acceptance_criteria:
+          - A new installation reaches a signed-in session with the image and compose.yaml only
+          - The worker stops cleanly on SIGTERM and reports its health
+          - A password is read from standard input, never from an argument
+        guardrail_refs:
+          - DOCKER-RUN-004
+          - DOCKER-RUN-006
+          - PY-SEC-003
+        tasks:
+          - id: ME-009-T1
+            status: open
+            title: Add the worker, db, and user commands
+            instructions:
+              files:
+                - api/src/moneta/entry.py
+                - api/src/moneta/cli.py
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - DOCKER-RUN-004
+          - id: ME-009-T2
+            status: open
+            title: Add the product compose file and its smoke test
+            instructions:
+              files:
+                - compose.yaml
+                - .github/workflows/container.yml
+            verification:
+              - docker compose up --wait
+            guardrail_refs:
+              - DOCKER-RUN-006
+      - id: ME-010
+        status: open
+        title: Use the whole classification pipeline on import
+        overview:
+          problem: >-
+            An import uses only rules. History, the model, fee, refund, and
+            settlement links, and split templates are written and tested but
+            never called. A stored CSV mapping is ignored, and a reverted
+            file cannot be imported again.
+          goal: >-
+            A proposal that uses every classification step, with an
+            explanation that is stored on the row.
+        decision: >-
+          In the context of an import that a person confirms, facing a model
+          that exists only in the memory of the worker, we decided to
+          propose with links, rules, and history at import and to let the
+          worker add the model score, to achieve the same proposal in every
+          process, accepting that the score of a new row arrives a moment
+          later.
+        acceptance_criteria:
+          - An import through the public route returns proposals from each step
+          - A fee joins its purchase in one group, and a card payment links to its statement
+          - A saved CSV profile reads a file with other columns
+          - A reverted file can be imported again
+        guardrail_refs:
+          - PY-TEST-002
+          - SQL-KEY-002
+          - SQL-MIG-003
+        tasks:
+          - id: ME-010-T1
+            status: open
+            title: Build one pipeline input for import, refresh, and preview
+            instructions:
+              files:
+                - api/src/moneta/staging/stage.py
+                - api/src/moneta/jobs/refresh.py
+                - api/src/moneta/runs/score.py
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - PY-TEST-002
+          - id: ME-010-T2
+            status: open
+            title: Score in the worker and store the explanation
+            instructions:
+              files:
+                - api/src/moneta/jobs/retrain.py
+                - api/src/moneta/rules/explain.py
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - PY-TEST-002
+          - id: ME-010-T3
+            status: open
+            title: Use saved CSV profiles and allow a second import after a revert
+            instructions:
+              files:
+                - api/src/moneta/routes/imports.py
+                - api/migrations/versions
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - SQL-KEY-002
+              - SQL-MIG-003
+      - id: ME-011
+        status: open
+        title: Complete the published contract
+        overview:
+          problem: >-
+            All 102 success responses have no schema, so the breaking-change
+            check cannot see them. Lines are listed in the order of a random
+            identifier. Planned routes and report columns are missing.
+          goal: >-
+            A typed document, lists in a useful order, and the routes that
+            the client needs.
+        decision: >-
+          In the context of a client that generates its types from the
+          document, facing responses without a schema, we decided on
+          response models for every route and cursors that hold every sort
+          column, to achieve a contract check that finds a real break,
+          accepting models that must change together with the routes.
+        acceptance_criteria:
+          - A test fails when a success response has no schema
+          - Lines are listed newest first, and a page never repeats or skips a line
+          - Subcategories, reference income, settlement adjustments, beneficiaries, and saved views have routes
+        guardrail_refs:
+          - APP-HTTP-005
+          - APP-HTTP-006
+          - APP-PAGE-002
+          - SQL-KEY-003
+        tasks:
+          - id: ME-011-T1
+            status: open
+            title: Declare a response model for every route
+            instructions:
+              files:
+                - api/src/moneta/routes
+                - openapi.json
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - APP-HTTP-005
+              - APP-HTTP-006
+          - id: ME-011-T2
+            status: open
+            title: Order lists by date with a composite cursor
+            instructions:
+              files:
+                - api/src/moneta/ledger/query.py
+                - api/migrations/versions
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - APP-PAGE-002
+              - SQL-KEY-003
+          - id: ME-011-T3
+            status: open
+            title: Add the missing routes and report columns
+            instructions:
+              files:
+                - api/src/moneta/routes
+                - api/src/moneta/reports
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - APP-HTTP-001

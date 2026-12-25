@@ -8,14 +8,12 @@ from sqlalchemy.orm import Session as DbSession
 from moneta.jobs.memory import current
 from moneta.models import Account, Rule, Txn
 from moneta.rules.check import parsed_action
-from moneta.rules.facts import sign_of
+from moneta.rules.facts import pipeline_line
 from moneta.rules.sources import compile_active
-from moneta_classify.link_model import FxTrace, LineKey, LinkLine
 from moneta_classify.pipeline import classify_batch
-from moneta_classify.pipeline_types import LinkContext, PipelineInput, PipelineLine
+from moneta_classify.pipeline_types import LinkContext, PipelineInput
 from moneta_classify.rule_eval import CompiledRuleset, SourceRule, compile_ruleset
 from moneta_contracts.api import AllocationDraft
-from moneta_contracts.enums import TxnType
 
 _DECIDES = frozenset({"rule", "history", "model"})
 _THRESHOLD = Decimal("0.850")
@@ -57,7 +55,7 @@ def proposed(
     if account is None:
         return None
     data = PipelineInput(
-        (_line(txn, account.kind),),
+        (pipeline_line(txn, account.kind, "joint"),),
         rules,
         (),
         current(),
@@ -69,24 +67,6 @@ def proposed(
     if proposal.source not in _DECIDES:
         return None
     return [_part(part) for part in proposal.parts]
-
-
-def _line(txn: Txn, kind: str) -> PipelineLine:
-    """Build the pipeline facts for one registered line.
-
-    Returns:
-        The line.
-    """
-    link = LinkLine(
-        str(txn.id),
-        LineKey(str(txn.account_id), txn.merchant_key),
-        txn.value_date,
-        txn.description_norm,
-        TxnType(txn.txn_type),
-        txn.amount_minor,
-        FxTrace(txn.original_currency),
-    )
-    return PipelineLine(link, sign_of(txn.amount_minor), kind, "joint")
 
 
 def _part(part: AllocationDraft) -> dict[str, object]:

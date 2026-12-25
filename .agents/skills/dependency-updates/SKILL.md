@@ -5,19 +5,19 @@ paths: '**/dependabot.yml,**/dependabot.yaml'
 disable-model-invocation: true
 ---
 
-<!-- Generated from .cursor/rules by scripts/render-agent-instructions.py. Edit the .mdc files, then re-run that script. -->
+<!-- Generated from .cursor/ by scripts/render-agent-instructions.py. Edit the source under .cursor/, then re-run that script. -->
 
-Cursor applies the matching `.cursor/rules` file by glob and does not auto-invoke this skill. Other agents should follow this skill when the description matches.
+Cursor applies the matching `.cursor/rules` file by glob and does not auto-invoke this skill. Antigravity follows it when the description matches. Claude Code reads `.claude/rules/` instead.
 
 # Dependency updates (SC-DEP-*)
 
 Governs `.github/dependabot.yml` (and `.yaml`). Cite Guardrail IDs from
-[`docs/guardrails/supply-chain/`](https://github.com/pirlruc/guardrails/tree/1.19.1/supply-chain).
+[`docs/guardrails/supply-chain/`](https://github.com/pirlruc/guardrails/tree/1.23.0/supply-chain).
 Cadence and open-PR limit come from `docs/guardrails/supply-chain/profile.thresholds.yml` — do not bake numbers
 into this rule.
 
 Process companion:
-[dependency-updates.md](https://github.com/pirlruc/methodologies/blob/1.15.0/github-issue-adr/docs/process/dependency-updates.md).
+[dependency-updates.md](https://github.com/pirlruc/methodologies/blob/1.19.0/github-issue-adr/docs/process/dependency-updates.md).
 
 ## Required shape
 
@@ -80,14 +80,16 @@ Org **Grant Dependabot access** is org-only. On a personal account:
 ## CI interaction
 
 Skip jobs that need **Actions** secrets when `github.event.pull_request.user.login == 'dependabot[bot]'`. Do not compare `github.actor`.
-([CI-024](https://github.com/pirlruc/guardrails/blob/1.19.1/ci/guardrails.md)). Dependabot secrets are for
+([CI-024](https://github.com/pirlruc/guardrails/blob/1.23.0/ci/guardrails.md)). Dependabot secrets are for
 version updates only.
 
 A pull request whose jobs are all skipped is not evidence the change works. Build it locally before merging.
 
 `scripts_ref` is copied from the `uses:` SHA. Dependabot does not update it. A human commit must.
 
-A Docker `ignore.dependency-name` is the image token the `FROM` line writes. Do not add a prefix the Dockerfile does not use. `scripts/check-dependabot-from.py` fails when the name is not one of those tokens.
+A Docker `ignore.dependency-name` is the image of the `FROM` line without the registry host: `python` for `dhi.io/python`. Do not add a prefix the Dockerfile does not use. `scripts/check-dependabot-from.py` fails when the name is not one of those images.
+
+That script also fails when an entry names a folder with no file of its ecosystem. The update job of such an entry fails, and no pull request shows it. It warns about a Dockerfile, Compose file, or lockfile that no entry covers.
 
 ## Do not
 

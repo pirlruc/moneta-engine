@@ -10,7 +10,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import sessionmaker
@@ -104,7 +104,7 @@ def create_app(
         holder.append(sessionmaker(bind=engine, expire_on_commit=False))
         try:
             with holder[0]() as db:
-                user_count = len(db.scalars(select(AppUser.id)).all())
+                user_count = db.scalar(select(func.count()).select_from(AppUser)) or 0
             check_runtime(settings, user_count=user_count)
             yield
         finally:

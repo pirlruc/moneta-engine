@@ -1,5 +1,6 @@
-# Breaking-change check for the committed OpenAPI document.
-# Pin is the peeled commit of annotated tag v6.17.1 (CI-034).
+# Breaking-change check for the committed OpenAPI document. The reusable fails when the document
+# is missing and runs oasdiff from the pinned scripts, so the repository keeps no copy.
+# Pin is the peeled commit of annotated tag v6.33.0 (CI-034).
 
 name: openapi
 
@@ -8,6 +9,10 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: openapi-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions: {}
 
 jobs:
@@ -15,8 +20,8 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
-    uses: pirlruc/commondevops/.github/workflows/common-openapi-diff.yml@765871512ca56f4a0e564249179d14ad9ad919a6 # v6.17.1
+    uses: pirlruc/commondevops/.github/workflows/common-openapi-diff.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:
       spec: openapi.json
-      scripts_ref: 765871512ca56f4a0e564249179d14ad9ad919a6 # v6.17.1
+      scripts_ref: f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
       blocking: true

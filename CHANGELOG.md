@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The image is built from Wolfi packages. It has no shell and no package manager, and the application files are read-only for the runtime user.
+
+### Security
+
+- The image scan needs no waiver. The packages behind eleven expired waivers are gone.
+- `pillow` and `pypdfium2` are no longer installed. The engine did not use them.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

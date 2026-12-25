@@ -5,8 +5,9 @@ from uuid import uuid4
 
 import pytest
 
+from moneta.reading import uuid_of
 from moneta.runs.parts import amount_of, parts_of, source_of, text_of
-from moneta.runs.perform import _ids, _uuid, perform
+from moneta.runs.perform import _ids, perform
 from moneta_contracts.enums import AllocationSource
 from reclassify_support import queued_job
 from test_worker import _db
@@ -32,8 +33,8 @@ def test_payload_ids_are_optional() -> None:
     assert _ids("") == set()
     one = uuid4()
     assert _ids(str(one)) == {one}
-    assert _uuid(None) is None
-    assert _uuid(str(one)) == one
+    assert uuid_of(None) is None
+    assert uuid_of(str(one)) == one
 
 
 def test_a_job_without_a_run_is_refused() -> None:

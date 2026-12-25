@@ -23,3 +23,7 @@ moneta_classify = ["py.typed"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.deptry.package_module_name_map]
+google-re2 = "re2"
+scikit-learn = "sklearn"

@@ -1,4 +1,4 @@
-<!-- Generated from .cursor/rules by scripts/render-agent-instructions.py. Edit the .mdc files, then re-run that script. -->
+<!-- Generated from .cursor/ by scripts/render-agent-instructions.py. Edit the source under .cursor/, then re-run that script. -->
 
 # Skills
 
@@ -6,6 +6,8 @@ Index of the file-scoped Cursor rules. Each row's instructions are in that `SKIL
 
 | Skill | Globs | Instructions |
 |-------|-------|--------------|
+| `public-docs-hygiene` | `**/README.md,**/CHANGELOG.md,**/docker-hub.md,**/github-packages.md,**/app-readme.md,**/RELEASE*.md` | [SKILL.md](.agents/skills/public-docs-hygiene/SKILL.md) |
+| `continuous-improvement` | `docs/continuous-improvement.md,docs/issues-schema.md,AGENTS.md,.cursor/rules/**,.cursor/agents/**,.cursor/skills/**,scripts/**,templates/**,.github/workflows/**` | [SKILL.md](.agents/skills/continuous-improvement/SKILL.md) |
 | `python-quality-gates` | `**/*.py,!**/build/**,!**/.venv/**` | [SKILL.md](.agents/skills/python-quality-gates/SKILL.md) |
 | `container-images` | `**/Dockerfile*,**/.dockerignore,**/container-structure-test*.y*ml,**/*compose*.y*ml` | [SKILL.md](.agents/skills/container-images/SKILL.md) |
 | `dependency-updates` | `**/dependabot.yml,**/dependabot.yaml` | [SKILL.md](.agents/skills/dependency-updates/SKILL.md) |
@@ -19,7 +21,7 @@ Index of the file-scoped Cursor rules. Each row's instructions are in that `SKIL
 | `jni-native` | `**/src/main/cpp/**,**/jni/**,**/*jni*,**/Android.mk,**/Application.mk` | [SKILL.md](.agents/skills/jni-native/SKILL.md) |
 | `kotlin-quality-gates` | `**/*.{kt,kts},!**/build/**` | [SKILL.md](.agents/skills/kotlin-quality-gates/SKILL.md) |
 | `lean-proofs` | `**/*.{lean,lean-toolchain},**/lakefile.lean,**/lakefile.toml` | [SKILL.md](.agents/skills/lean-proofs/SKILL.md) |
-| `mcp-quality-gates` | `**/.cursor/mcp.json,**/mcp.json` | [SKILL.md](.agents/skills/mcp-quality-gates/SKILL.md) |
+| `mcp-quality-gates` | `**/mcp.json,**/.mcp.json,**/mcp_config.json` | [SKILL.md](.agents/skills/mcp-quality-gates/SKILL.md) |
 | `node-quality-gates` | `**/*.{ts,tsx,js,mjs,cjs},**/package.json,!**/node_modules/**,!**/dist/**` | [SKILL.md](.agents/skills/node-quality-gates/SKILL.md) |
 | `opentofu-iac` | `**/*.tf,**/*.tfvars,**/*.hcl,**/*.tofu,**/*.tftest.hcl` | [SKILL.md](.agents/skills/opentofu-iac/SKILL.md) |
 | `protobuf-quality-gates` | `**/*.proto` | [SKILL.md](.agents/skills/protobuf-quality-gates/SKILL.md) |
@@ -35,6 +37,7 @@ Hand-authored workflow skills live in `.cursor/skills/`. The renderer lists them
 |-------|--------|--------------|
 | `ci-ui-fuzzing` | hand-authored | [SKILL.md](.cursor/skills/ci-ui-fuzzing/SKILL.md) |
 | `show-me-your-work` | hand-authored | [SKILL.md](.cursor/skills/show-me-your-work/SKILL.md) |
+| `statechart` | hand-authored | [SKILL.md](.cursor/skills/statechart/SKILL.md) |
 | `verified-delivery` | hand-authored | [SKILL.md](.cursor/skills/verified-delivery/SKILL.md) |
 | `verify-android-ui` | hand-authored | [SKILL.md](.cursor/skills/verify-android-ui/SKILL.md) |
 | `verify-ios-remote-ci` | hand-authored | [SKILL.md](.cursor/skills/verify-ios-remote-ci/SKILL.md) |

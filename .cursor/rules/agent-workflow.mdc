@@ -14,7 +14,7 @@ alwaysApply: true
 - Creating, switching, and deleting `feature-*` branches, locally and on the remote
 - Non-force pushes to feature branches
 - Pull request creation, closing, and merging. Merge only when the required checks are green
-- `gh release create` for a release that already has its annotated tag
+- `gh release create` for a release that already has its annotated tag. The notes follow [public-docs-hygiene.mdc](public-docs-hygiene.mdc)
 - Issue create, update, and close through `issues-sync.py`: run `--dry-run` first and show its output, then sync. `gh issue edit`, `gh issue comment`, and `gh issue close` with an explanatory comment are also allowed
 
 ## Never without explicit approval

@@ -1,10 +1,6 @@
 """Synthetic card statements built in the test process. No statement file is stored."""
 
 from collections.abc import Sequence
-from io import BytesIO
-
-from reportlab.lib.pagesizes import A4
-from reportlab.pdfgen.canvas import Canvas
 
 _Row = tuple[float, tuple[tuple[float, str], ...]]
 _SAMPLE: tuple[_Row, ...] = (
@@ -95,30 +91,62 @@ def render(
     dx: float = 0,
     locked: bool = False,
 ) -> bytes:
-    """Draw rows. The subject marks the file as a fixture.
+    """Draw rows of text on one A4 page. The subject marks the file as a fixture.
+
+    A locked file names an owner and a user key that no password matches.
 
     Returns:
         The PDF bytes.
     """
-    buffer = BytesIO()
-    canvas = _canvas(buffer, locked)
-    canvas.setFont("Helvetica", 10)
-    for y_pos, cells in rows:
-        for x_pos, text in cells:
-            canvas.drawString(x_pos + dx, y_pos, text)
-    canvas.save()
-    return buffer.getvalue()
+    drawn = "\n".join(
+        f"BT /F1 10 Tf {x_pos + dx:g} {y_pos:g} Td ({_escaped(text)}) Tj ET"
+        for y_pos, cells in rows
+        for x_pos, text in cells
+    )
+    content = drawn.encode("cp1252")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 4 0 R"
+        b" /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n%b\nendstream" % (len(content), content),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        b"<< /Subject (SYNTHETIC-FIXTURE) >>",
+    ]
+    if locked:
+        key = b"00" * 32
+        objects.append(
+            b"<< /Filter /Standard /V 1 /R 2 /Length 40 /P -4 /O <%b> /U <%b> >>" % (key, key)
+        )
+    return _document(objects, locked)
 
 
-def _canvas(buffer: BytesIO, locked: bool) -> Canvas:
-    """Open a canvas. A locked canvas cannot be read back without a password.
+def _escaped(text: str) -> str:
+    """Escape the characters that end or continue a PDF string.
 
     Returns:
-        The canvas.
+        The text between the parentheses.
     """
-    if locked:
-        canvas = Canvas(buffer, pagesize=A4, encrypt="fixture-pass")
-    else:
-        canvas = Canvas(buffer, pagesize=A4)
-    canvas.setSubject("SYNTHETIC-FIXTURE")
-    return canvas
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _document(objects: Sequence[bytes], locked: bool) -> bytes:
+    """Number the objects and write the table of their offsets.
+
+    Returns:
+        The PDF bytes.
+    """
+    body = bytearray(b"%PDF-1.4\n")
+    offsets: list[int] = []
+    for number, value in enumerate(objects, start=1):
+        offsets.append(len(body))
+        body += b"%d 0 obj\n%b\nendobj\n" % (number, value)
+    start = len(body)
+    size = len(objects) + 1
+    body += b"xref\n0 %d\n0000000000 65535 f \n" % size
+    for offset in offsets:
+        body += b"%010d 00000 n \n" % offset
+    identifier = b" /ID [<00> <00>] /Encrypt 7 0 R" if locked else b""
+    body += b"trailer\n<< /Size %d /Root 1 0 R /Info 6 0 R%b >>\n" % (size, identifier)
+    body += b"startxref\n%d\n%%%%EOF\n" % start
+    return bytes(body)

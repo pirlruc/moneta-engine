@@ -101,12 +101,3 @@ def attestations_match(left: Attestation, right: Attestation) -> bool:
     if left.total_count != right.total_count or left.total_minor != right.total_minor:
         return False
     return sorted(left.by_scope, key=_row_key) == sorted(right.by_scope, key=_row_key)
-
-
-class Page[T](BaseModel):
-    """One cursor page. `next_cursor` is null on the last page."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    items: list[T]
-    next_cursor: str | None = None

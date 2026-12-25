@@ -1,7 +1,5 @@
 """Parser errors that carry a code and a location, never cell contents."""
 
-ParseCode = str
-
 _CODES = frozenset({
     "unsupported_type",
     "too_large",

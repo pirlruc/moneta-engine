@@ -185,12 +185,18 @@ def test_one_adult_skips_the_settlement_and_uses_the_epoch(
     """Without two personal members a dated label is skipped and income starts at the epoch."""
     _user(session)
     path = tmp_path / "book.xlsx"
-    path.write_bytes(render((
-        ("Ajuste", adjustment_titles(), (
-            ("Ajuste teste", 4, "09-01-2024"),
-            ("Rendimento teste", 2, None),
-        )),
-    )))
+    path.write_bytes(
+        render((
+            (
+                "Ajuste",
+                adjustment_titles(),
+                (
+                    ("Ajuste teste", 4, "09-01-2024"),
+                    ("Rendimento teste", 2, None),
+                ),
+            ),
+        ))
+    )
     code = main(("migrate-legacy", str(path), "--apply", "--user", _USER), session, _CLOCK)
     stored = session.scalar(
         select(func.count())
@@ -209,12 +215,18 @@ def test_a_later_withdrawal_is_staged(session: Session, tmp_path: Path) -> None:
     """A withdrawal after the cutoff is staged and a second apply does not repeat it."""
     user = _user(session)
     path = tmp_path / "book.xlsx"
-    path.write_bytes(render((
-        ("Levantamento", levantamento_titles(), (
-            ("03-01-2024", "COMPRA LOJA TESTE", 1, "Despesas Casa"),
-            ("05-01-2024", "COMPRA LOJA TESTE", 1, "Despesas Casa"),
-        )),
-    )))
+    path.write_bytes(
+        render((
+            (
+                "Levantamento",
+                levantamento_titles(),
+                (
+                    ("03-01-2024", "COMPRA LOJA TESTE", 1, "Despesas Casa"),
+                    ("05-01-2024", "COMPRA LOJA TESTE", 1, "Despesas Casa"),
+                ),
+            ),
+        ))
+    )
     argv = ("migrate-legacy", str(path), "--cutoff", "2024-01-03", "--apply", "--user", _USER)
     main(argv, session, _CLOCK)
     main(argv, session, _CLOCK)

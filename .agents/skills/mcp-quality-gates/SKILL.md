@@ -1,13 +1,13 @@
 ---
 name: mcp-quality-gates
-description: 'Prove MCP-* gates before finishing MCP server or client edits. Use when editing files that match: **/.cursor/mcp.json,**/mcp.json.'
-paths: '**/.cursor/mcp.json,**/mcp.json'
+description: 'Prove MCP-* gates before finishing MCP server or client edits. Use when editing files that match: **/mcp.json,**/.mcp.json,**/mcp_config.json.'
+paths: '**/mcp.json,**/.mcp.json,**/mcp_config.json'
 disable-model-invocation: true
 ---
 
-<!-- Generated from .cursor/rules by scripts/render-agent-instructions.py. Edit the .mdc files, then re-run that script. -->
+<!-- Generated from .cursor/ by scripts/render-agent-instructions.py. Edit the source under .cursor/, then re-run that script. -->
 
-Cursor applies the matching `.cursor/rules` file by glob and does not auto-invoke this skill. Other agents should follow this skill when the description matches.
+Cursor applies the matching `.cursor/rules` file by glob and does not auto-invoke this skill. Antigravity follows it when the description matches. Claude Code reads `.claude/rules/` instead.
 
 # MCP quality gates
 

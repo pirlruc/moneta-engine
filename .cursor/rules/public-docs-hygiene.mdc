@@ -1,11 +1,12 @@
 ---
 description: User-facing pages describe the product, not an agent session
-alwaysApply: true
+globs: "**/README.md,**/CHANGELOG.md,**/docker-hub.md,**/github-packages.md,**/app-readme.md,**/RELEASE*.md"
+alwaysApply: false
 ---
 
 # Public docs hygiene
 
-README, Docker Hub Overview, GitHub Packages description, and GitHub Release notes are for someone using the repository or the image. Cite [DOC-PUB-001](https://github.com/pirlruc/guardrails/blob/1.19.1/markdown/guardrails.md).
+README, Docker Hub Overview, GitHub Packages description, and GitHub Release notes are for someone using the repository or the image. Cite [DOC-PUB-001](https://github.com/pirlruc/guardrails/blob/1.23.0/markdown/guardrails.md).
 
 ## Write
 

@@ -22,6 +22,7 @@ from moneta.models import (
     Txn,
     TxnLink,
 )
+from moneta.reading import day_of
 from moneta_contracts.api import AllocationDraft
 
 
@@ -322,8 +323,8 @@ def _amounts(row: ImportRow) -> _Amounts | None:
         The amounts, or None when a date is missing.
     """
     parsed = row.parsed
-    booking = _day(parsed.get("booking_date"))
-    value = _day(parsed.get("value_date"))
+    booking = day_of(parsed.get("booking_date"))
+    value = day_of(parsed.get("value_date"))
     amount = parsed.get("amount_minor")
     balance = parsed.get("balance_after_minor")
     if booking is None or value is None or isinstance(amount, bool) or not isinstance(amount, int):
@@ -343,17 +344,3 @@ def _amount(row: ImportRow) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         return 0
     return value
-
-
-def _day(value: object) -> date | None:
-    """Parse an ISO date stored on the row.
-
-    Returns:
-        The date, or None.
-    """
-    if not isinstance(value, str):
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        return None

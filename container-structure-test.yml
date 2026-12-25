@@ -13,6 +13,18 @@ commandTests:
     command: "/opt/moneta/.venv/bin/python"
     args: ["-c", "import moneta.entry; print(moneta.entry.main(()))"]
     expectedOutput: ["2"]
+  - name: "the application is read-only for the runtime user"
+    command: "/opt/moneta/.venv/bin/python"
+    args:
+      - "-c"
+      - |
+        import os, sys
+        bad = [
+            root
+            for root, _dirs, _files in os.walk("/opt/moneta")
+            if os.access(root, os.W_OK)
+        ]
+        sys.exit(1 if bad else 0)
   - name: "no setuid or setgid files"
     command: "/opt/moneta/.venv/bin/python"
     args:
@@ -32,6 +44,14 @@ commandTests:
                 if mode & 0o6000:
                     bad.append(path)
         sys.exit(1 if bad else 0)
+  - name: "no file or module of SQLite in the system root"
+    command: "/opt/moneta/.venv/bin/python"
+    args:
+      - "-c"
+      - |
+        import importlib.util, pathlib, sys
+        found = [str(path) for path in pathlib.Path("/usr").rglob("*sqlite*")]
+        sys.exit(1 if found or importlib.util.find_spec("_sqlite3") else 0)
 fileExistenceTests:
   - name: "entrypoint"
     path: "/opt/moneta/bin/moneta"
@@ -43,7 +63,13 @@ fileExistenceTests:
     path: "/uv"
     shouldExist: false
   - name: "pip absent"
-    path: "/usr/local/bin/pip"
+    path: "/usr/bin/pip"
+    shouldExist: false
+  - name: "shell absent"
+    path: "/bin/sh"
+    shouldExist: false
+  - name: "package manager absent"
+    path: "/sbin/apk"
     shouldExist: false
   - name: "venv pip absent"
     path: "/opt/moneta/.venv/bin/pip"
