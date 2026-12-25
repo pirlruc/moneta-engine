@@ -12,6 +12,7 @@ from moneta.ledger.codes import Resolved, category_id, scope_id, subcategory_of,
 from moneta.ledger.outcome import Outcome
 from moneta.ledger.parts import prepared, store
 from moneta.ledger.view import detail
+from moneta.locks import lock_txns
 from moneta.models import Allocation, AllocationTag, AuditLog, Txn
 
 
@@ -23,7 +24,7 @@ def edit_notes(
     Returns:
         The detail, or a refusal.
     """
-    txn = db.get(Txn, txn_id)
+    txn = lock_txns(db, [txn_id]).get(txn_id)
     if txn is None:
         return Outcome(404, "not_found", {})
     txn.notes = notes
@@ -44,7 +45,7 @@ def replace_allocations(
     Returns:
         The detail, or a refusal.
     """
-    txn = db.get(Txn, txn_id)
+    txn = lock_txns(db, [txn_id]).get(txn_id)
     if txn is None:
         return Outcome(404, "not_found", {})
     parts = prepared(db, txn.amount_minor, list(body.allocations))
@@ -67,7 +68,7 @@ def bulk_update(db: DbSession, body: BulkUpdate, user_id: UUID, now: datetime) -
     """
     if len(body.ids) != len(set(body.ids)):
         return Outcome(422, "invalid_body", {})
-    txns = {row.id: row for row in db.scalars(select(Txn).where(Txn.id.in_(body.ids)))}
+    txns = lock_txns(db, body.ids)
     if set(txns) != set(body.ids):
         return Outcome(404, "not_found", {})
     refused = _attest_bulk(db, body, txns)

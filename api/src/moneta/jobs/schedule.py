@@ -20,12 +20,15 @@ _DUE = time(3, tzinfo=UTC)
 
 
 def after_confirm(db: DbSession, now: datetime, count: int, batch_ids: set[UUID]) -> None:
-    """Queue a retrain when a batch is finished, and count lines toward the debounce."""
+    """Queue a retrain when a batch is finished, and count lines toward the debounce.
+
+    The counter is a setting, so it is written before any job.
+    """
+    if count > 0:
+        _note(db, now, count)
     if _finished(db, batch_ids):
         enqueue(db, _KIND, {"reason": "batch_done"}, now)
         queue_suggest(db, now, "batch_done")
-    if count > 0:
-        _note(db, now, count)
 
 
 def schedule_nightly(db: DbSession, now: datetime) -> bool:

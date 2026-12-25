@@ -35,11 +35,26 @@ def hashes_match(secret: str, presented: str, stored: bytes) -> bool:
     return hmac.compare_digest(token_hash(secret, presented), stored)
 
 
+def cookie_names(settings: Settings) -> tuple[str, str]:
+    """Name the session and CSRF cookies of this deployment.
+
+    A browser drops a `__Host-` cookie that is not Secure, so a deployment on plain HTTP uses
+    the plain names. Only the active pair is ever read.
+
+    Returns:
+        The session cookie name and the CSRF cookie name.
+    """
+    if settings.cookie_secure:
+        return SESSION_COOKIE, CSRF_COOKIE
+    return "moneta_session", "moneta_csrf"
+
+
 def set_auth_cookies(response: Response, settings: Settings, token: str, csrf: str) -> None:
     """Set the session and CSRF cookies."""
+    session_name, csrf_name = cookie_names(settings)
     max_age = settings.session_ttl_hours * 3600
     response.set_cookie(
-        SESSION_COOKIE,
+        session_name,
         token,
         httponly=True,
         secure=settings.cookie_secure,
@@ -48,7 +63,7 @@ def set_auth_cookies(response: Response, settings: Settings, token: str, csrf: s
         max_age=max_age,
     )
     response.set_cookie(
-        CSRF_COOKIE,
+        csrf_name,
         csrf,
         httponly=False,
         secure=settings.cookie_secure,
@@ -58,17 +73,19 @@ def set_auth_cookies(response: Response, settings: Settings, token: str, csrf: s
     )
 
 
-def clear_auth_cookies(response: Response, *, secure: bool) -> None:
+def clear_auth_cookies(response: Response, settings: Settings) -> None:
     """Remove the session and CSRF cookies."""
+    session_name, csrf_name = cookie_names(settings)
+    secure = settings.cookie_secure
     response.delete_cookie(
-        SESSION_COOKIE,
+        session_name,
         path="/",
         secure=secure,
         httponly=True,
         samesite="strict",
     )
     response.delete_cookie(
-        CSRF_COOKIE,
+        csrf_name,
         path="/",
         secure=secure,
         httponly=False,

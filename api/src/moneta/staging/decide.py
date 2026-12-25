@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -103,17 +103,25 @@ def _pending(
     prints = {item.fingerprint for item in norms}
     if not prints:
         return {}
-    stmt = (
+    stmt = waiting_rows(account_id).where(ImportRow.fingerprint.in_(prints))
+    return {(row.fingerprint, row.occurrence): row.id for row in db.scalars(stmt)}
+
+
+def waiting_rows(account_id: UUID) -> Select[ImportRow]:
+    """Select the rows of an account that still await a decision in an open batch.
+
+    Returns:
+        The query.
+    """
+    return (
         select(ImportRow)
         .join(ImportBatch, ImportRow.batch_id == ImportBatch.id)
         .where(
             ImportBatch.account_id == account_id,
             ImportBatch.status == "open",
             ImportRow.status == "pending",
-            ImportRow.fingerprint.in_(prints),
         )
     )
-    return {(row.fingerprint, row.occurrence): row.id for row in db.scalars(stmt)}
 
 
 def _similar(
