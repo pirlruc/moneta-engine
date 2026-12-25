@@ -41,4 +41,4 @@ def _allow(settings: Settings, *, user_count: int) -> None:
         check_runtime(settings, user_count=user_count)
     except StartupRefusal as refusal:
         status = REFUSED if refusal.code == "no_user" else CONFIGURATION
-        raise Refused(status, refusal.code) from None
+        raise Refused(status, str(refusal)) from None

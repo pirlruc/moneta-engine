@@ -1,0 +1,127 @@
+# The product: the database, one upgrade run, the API, and one worker.
+# Copy .env.example to .env and fill it in. README.md, "Compose", has the first start.
+name: moneta
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-engine: &engine
+  <<: *hardening
+  # The release to run, by digest.
+  image: ${MONETA_IMAGE:?set MONETA_IMAGE to an image of moneta-engine}
+  tmpfs: [/tmp]
+
+x-database-url: &database-url
+  DATABASE_URL: postgresql+psycopg://moneta:${MONETA_DB_PASSWORD:?set MONETA_DB_PASSWORD}@db:5432/moneta
+
+services:
+  db:
+    <<: *hardening
+    # postgres:18.6-alpine
+    image: postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
+    # The postgres user of the image, so that no capability is needed.
+    user: "70:70"
+    tmpfs: [/tmp, /var/run/postgresql]
+    environment:
+      POSTGRES_USER: moneta
+      POSTGRES_PASSWORD: ${MONETA_DB_PASSWORD:?set MONETA_DB_PASSWORD}
+      POSTGRES_DB: moneta
+    volumes:
+      - db-data:/var/lib/postgresql
+    networks: [backend]
+    restart: unless-stopped
+    healthcheck:
+      # Over TCP, so the temporary server of the first initialisation does not count.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=moneta", "--dbname=moneta"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+    mem_limit: 1g
+    pids_limit: 256
+
+  upgrade:
+    <<: *engine
+    command: ["db", "upgrade"]
+    environment: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [backend]
+    restart: "no"
+    # It runs once and exits, so there is nothing to probe (DOCKER-COMPOSE-002).
+    healthcheck:
+      disable: true
+    mem_limit: 512m
+    pids_limit: 128
+
+  api:
+    <<: *engine
+    command: ["serve"]
+    environment:
+      <<: *database-url
+      MONETA_SESSION_SECRET: ${MONETA_SESSION_SECRET:?set MONETA_SESSION_SECRET}
+      MONETA_IDENTIFIER_KEY: ${MONETA_IDENTIFIER_KEY:?set MONETA_IDENTIFIER_KEY}
+      # Inside the container. The port below is published on the loopback of the host only.
+      MONETA_BIND_HOST: 0.0.0.0
+      # The addresses of the reverse proxy that ends TLS. A proxy on this host reaches the
+      # published port from the gateway of the edge network, which is the default.
+      MONETA_TRUSTED_PROXIES: ${MONETA_TRUSTED_PROXIES:-${MONETA_EDGE_GATEWAY:-172.31.250.1}}
+    depends_on:
+      db:
+        condition: service_healthy
+      upgrade:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${MONETA_PORT:-8080}:8080"
+    networks: [backend, edge]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+      retries: 3
+    mem_limit: 1g
+    pids_limit: 256
+
+  # One worker for one database. Do not scale it.
+  worker:
+    <<: *engine
+    command: ["worker"]
+    environment: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+      upgrade:
+        condition: service_completed_successfully
+    networks: [backend]
+    restart: unless-stopped
+    # The worker gives its current job 20 seconds after SIGTERM.
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "moneta", "worker", "--check"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 2s
+      retries: 3
+    mem_limit: 1g
+    pids_limit: 256
+
+networks:
+  # Nothing on this network reaches outside the host.
+  backend:
+    internal: true
+  # A fixed range, so that the address a proxy on this host comes from is known.
+  edge:
+    ipam:
+      config:
+        - subnet: ${MONETA_EDGE_SUBNET:-172.31.250.0/24}
+          gateway: ${MONETA_EDGE_GATEWAY:-172.31.250.1}
+
+volumes:
+  db-data:

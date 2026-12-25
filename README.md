@@ -30,8 +30,10 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
   -e MONETA_BIND_HOST=0.0.0.0 \
   -e MONETA_TRUSTED_PROXIES=172.20.0.5 \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/pirlruc/moneta-engine@sha256:9ff48d8593f625529d4b85654b9049ba280490adc9b1ac9236efc56b85b95f73
+  IMAGE
 ```
+
+`IMAGE` is the digest of the release to run. These settings are those of the next release: the 0.1.0 image runs only `serve` and does not read `MONETA_TRUSTED_PROXIES`.
 
 `MONETA_SESSION_SECRET` and `MONETA_IDENTIFIER_KEY` are at least 32 bytes and are not stored in the image. The command is `serve`, the default. It does not register a line.
 
@@ -106,9 +108,25 @@ worker:
     retries: 3
 ```
 
+## Compose
+
+`compose.yaml` starts the database, one `db upgrade` run, `serve` as `api`, and one `worker`. It needs only an image and a `.env` file.
+
+```bash
+cp .env.example .env    # then fill in the image and the three secrets
+docker compose run --rm api user create ada     # starts the database and upgrades it first
+docker compose up --wait
+```
+
+The API is published on `127.0.0.1:${MONETA_PORT:-8080}` and has no TLS of its own. Put a reverse proxy that ends TLS in front of it: the session cookie is `Secure`, so a browser does not keep it over plain HTTP. A proxy on the same host is trusted by default, because it arrives from the gateway of the `edge` network. A proxy elsewhere is named in `MONETA_TRUSTED_PROXIES`. The proxy must append the client address to `X-Forwarded-For`.
+
+Start `serve` only after the first user exists: without one it stops with status 4 and is restarted. To upgrade, set `MONETA_IMAGE` to the new digest and run `docker compose up --wait`. Run other commands the same way as `user create`, for example `docker compose run --rm api db check`.
+
+`sh scripts/smoke-compose.sh IMAGE` starts a throwaway copy, runs every command of the table above against it with synthetic data, and removes it.
+
 ## Backup and restore
 
-The ledger state is the Postgres database. The recovery point is 24 hours and the recovery time is 1 hour. The homelab backup unit runs `pg_dump -Fc --no-owner` as the database user and stores that custom-format dump with restic. It does not copy the Postgres data directory.
+The ledger state is the Postgres database. With `compose.yaml` it is in the `db-data` volume, and `docker compose exec -T db pg_dump -Fc --no-owner -U moneta moneta > moneta.dump` makes the dump. The recovery point is 24 hours and the recovery time is 1 hour. The homelab backup unit runs `pg_dump -Fc --no-owner` as the database user and stores that custom-format dump with restic. It does not copy the Postgres data directory.
 
 Restore the dump into an empty PostgreSQL 18 database:
 

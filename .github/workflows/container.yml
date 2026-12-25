@@ -83,6 +83,29 @@ jobs:
       scripts_ref: ddad4e921bbc52089d9b18ca6f1886cf6a3065ef
       blocking: true
 
+  # compose.yaml and every documented command against a fresh image. It does not run on a pull
+  # request, to keep the Actions minutes.
+  compose-smoke:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8.0.0
+        with:
+          version: 0.14.0
+          python-version: "3.13"
+      # The script writes its synthetic workbook with the packages of the workspace.
+      - run: uv sync --frozen --all-packages --no-dev
+      - run: docker build -t moneta-engine:smoke .
+      - run: sh scripts/smoke-compose.sh moneta-engine:smoke
+
   publish:
     needs: scan
     if: ${{ !cancelled() && needs.scan.result == 'success' && github.ref_type == 'tag' }}
@@ -122,7 +145,7 @@ jobs:
 
   required:
     if: always()
-    needs: [image-guard, lint, build, scan, publish, cleanup]
+    needs: [image-guard, lint, build, scan, publish, cleanup, compose-smoke]
     permissions: {}
     uses: pirlruc/commondevops/.github/workflows/common-required-jobs.yml@f7932e71ccde0323e83423dc58a2633d8d1a6341 # v6.33.0
     with:

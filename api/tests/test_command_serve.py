@@ -68,3 +68,20 @@ def test_serve_needs_a_user_or_bootstrap(
     engine.dispose()
     assert main(("serve",)) == 0
     assert [item.database_url for item in served] == [fresh_database]
+
+
+def test_serve_says_what_to_change_for_a_removed_setting(
+    fresh_database: str,
+    secrets: None,
+    served: list[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The refusal prints its fixed text, and nothing of the value that was set."""
+    monkeypatch.setenv("MONETA_TRUSTED_PROXY", "203.0.113.9")
+    assert main(("serve",)) == 3
+    said = capsys.readouterr().err
+    assert "trusted_proxy_removed. Remove MONETA_TRUSTED_PROXY" in said
+    assert "Set MONETA_TRUSTED_PROXIES" in said
+    assert "203.0.113.9" not in said
+    assert served == []
