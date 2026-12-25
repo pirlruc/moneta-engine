@@ -63,17 +63,10 @@ def _totals(lines: list[TextLine], table: Table) -> CardStatementTotals:
 
     Returns:
         The totals. Purchases and payments are sums of the lines; they are not printed.
-
-    Raises:
-        ParseError: The printed debt or cashback total differs from the movements.
     """
-    printed = _last_amount(_below(lines, _DEBT, "new_balance"), "new_balance")
-    if printed != table.closing_minor:
-        raise ParseError("balance_mismatch", column="new_balance")
-    cashback = _cashback_total(_below(lines, _CASHBACK, "cashback_total"))
-    if cashback != sum(line.cashback_minor or 0 for line in table.lines):
-        raise ParseError("bad_amount", column="cashback_total")
+    _check_debt(lines, table)
     payment = _below(lines, _PAYMENT, "due_date")
+    statement = _labelled(lines, _STATEMENT, "statement_date")
     amounts = [line.amount_minor for line in table.lines]
     return CardStatementTotals(
         previous_balance_minor=table.opening_minor,
@@ -81,12 +74,36 @@ def _totals(lines: list[TextLine], table: Table) -> CardStatementTotals:
         payments_minor=sum(amount for amount in amounts if amount > 0),
         new_balance_minor=table.closing_minor,
         amount_debited_minor=_last_amount(payment, "amount_debited"),
-        cashback_reported_minor=cashback,
-        statement_date=_dates(_labelled(lines, _STATEMENT, "statement_date"), 1, "statement_date")[
-            0
-        ],
+        cashback_reported_minor=_checked_cashback(lines, table),
+        statement_date=_dates(statement, 1, "statement_date")[0],
         due_date=_dates(payment, 1, "due_date")[0],
     )
+
+
+def _check_debt(lines: list[TextLine], table: Table) -> None:
+    """Require the printed debt to be the last balance of the table.
+
+    Raises:
+        ParseError: They differ, so the table was not read as printed.
+    """
+    printed = _last_amount(_below(lines, _DEBT, "new_balance"), "new_balance")
+    if printed != table.closing_minor:
+        raise ParseError("balance_mismatch", column="new_balance")
+
+
+def _checked_cashback(lines: list[TextLine], table: Table) -> int:
+    """Require the printed cashback total to be the sum of the rows.
+
+    Returns:
+        The total.
+
+    Raises:
+        ParseError: They differ.
+    """
+    printed = _cashback_total(_below(lines, _CASHBACK, "cashback_total"))
+    if printed != sum(line.cashback_minor or 0 for line in table.lines):
+        raise ParseError("bad_amount", column="cashback_total")
+    return printed
 
 
 def _index(lines: list[TextLine], labels: tuple[str, ...], column: str) -> int:
