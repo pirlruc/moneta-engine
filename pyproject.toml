@@ -7,6 +7,8 @@ dependencies = []
 
 [tool.uv]
 package = false
+# A new release waits before it enters the lock (SC-DEP-006).
+exclude-newer = "7 days"
 # pdfplumber loads these two only to draw a page as a picture, and the engine reads words. The
 # marker is never true, so they leave the lock and the image.
 override-dependencies = [
@@ -21,6 +23,7 @@ members = ["contracts", "ingest", "classify", "api"]
 dev = [
   "bandit[toml]==1.9.4",
   "coverage[toml]>=7.13.5",
+  "deptry==0.25.1",
   "httpx>=0.28",
   "hypothesis>=6.140",
   "interrogate>=1.7.0",
@@ -33,7 +36,8 @@ dev = [
   "pytest-cov>=6.0",
   "pytest-xdist>=3.8",
   "radon>=6.0.1",
-  "ruff==0.15.12",
+  "ruff==0.16.8", # the version of the pinned python-quality
+  "vulture==2.16",
   "xlwt==1.3.0",
 ]
 
@@ -48,6 +52,36 @@ paths = [
   "ingest/src",
   "classify/src",
   "api/src",
+]
+
+[tool.vulture]
+# Enum members and columns are also read by name: from JSON, from SQL, and by the ORM.
+exclude = ["*/moneta_contracts/enums.py", "*/moneta/models/*"]
+ignore_decorators = ["@app.*", "@field_validator", "@model_validator", "@pytest.fixture"]
+ignore_names = [
+  "applied_at",
+  "decided_at",
+  "exported_at",
+  "format",
+  "last_seen_at",
+  "log_errors",
+  "max_mem",
+  "model_config",
+  "proposal_ruleset_version",
+  "pytest_plugins",
+  "reverted_at",
+  "schema_version",
+  "updated_by",
+]
+paths = [
+  "contracts/src",
+  "ingest/src",
+  "classify/src",
+  "api/src",
+  "contracts/tests",
+  "ingest/tests",
+  "classify/tests",
+  "api/tests",
 ]
 
 [tool.bandit]

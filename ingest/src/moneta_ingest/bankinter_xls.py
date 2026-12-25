@@ -48,12 +48,12 @@ class _Sheet(Protocol):
 
     @property
     def nrows(self) -> int:
-        """Return the row count."""
+        """The row count."""
         ...
 
     @property
     def ncols(self) -> int:
-        """Return the column count."""
+        """The column count."""
         ...
 
     def cell_value(self, row: int, col: int) -> object:

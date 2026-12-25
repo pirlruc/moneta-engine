@@ -18,7 +18,9 @@ dependencies = [
   "psycopg[binary]>=3.2",
   "fastapi>=0.115",
   "argon2-cffi>=23.1",
+  "pydantic>=2.10",
   "pydantic-settings>=2.7",
+  "starlette>=1.0",
   "uvicorn>=0.34",
 ]
 
@@ -32,3 +34,6 @@ moneta = ["py.typed"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.deptry.package_module_name_map]
+argon2-cffi = "argon2"

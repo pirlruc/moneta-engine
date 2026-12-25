@@ -119,15 +119,6 @@ class TagKind(StrEnum):
     OTHER = "other"
 
 
-class RuleOrigin(StrEnum):
-    """How a rule was created."""
-
-    MANUAL = "manual"
-    FROM_TRANSACTION = "from_transaction"
-    SUGGESTION = "suggestion"
-    IMPORTED = "imported"
-
-
 class MatchField(StrEnum):
     """A condition leaf's field."""
 
@@ -141,12 +132,3 @@ class MatchField(StrEnum):
     ORIGINAL_CURRENCY = "original_currency"
     DAY_OF_MONTH = "day_of_month"
     VALUE_DATE = "value_date"
-
-
-class PartKind(StrEnum):
-    """How a split-template part takes its amount."""
-
-    FIXED = "fixed"
-    PERCENT = "percent"
-    RATIO = "ratio"
-    REMAINDER = "remainder"
