@@ -8,18 +8,14 @@ from fastapi import FastAPI, Request
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.auth.gate import client_ip, csrf_problem
+from moneta.auth.client_address import client_address, limit_key
+from moneta.auth.gate import csrf_problem
+from moneta.auth.passwords import PasswordBusy
 from moneta.auth.payloads import LocaleBody, LoginBody, PasswordBody, UserView
-from moneta.auth.service import (
-    LoginDeps,
-    attempt_login,
-    change_password,
-    drop_session,
-    resolve_user,
-    set_locale,
-)
+from moneta.auth.service import drop_session, resolve_user, set_locale
+from moneta.auth.signin import Refused, SignInDeps, change_password, sign_in
 from moneta.auth.throttle import LoginThrottle
-from moneta.auth.tokens import SESSION_COOKIE, clear_auth_cookies, set_auth_cookies
+from moneta.auth.tokens import clear_auth_cookies, cookie_names, set_auth_cookies
 from moneta.errors import finish, problem
 from moneta.settings import Settings
 
@@ -33,17 +29,30 @@ _TITLES: dict[str, tuple[int, str]] = {
     "disabled": (403, "This account is disabled."),
     "password_is_username": (422, "The password must not match the username."),
     "unauthenticated": (401, "Sign in."),
+    "busy": (503, "Too many passwords are being checked. Try again."),
 }
 
 
-def _reject(code: str) -> JSONResponse:
+def _reject(code: str, retry_after: int | None = None) -> JSONResponse:
     """Map a stable code to a problem response.
 
     Returns:
         The problem response for `code`.
     """
     status, title = _TITLES[code]
-    return problem(status, code, title)
+    return problem(status, code, title, retry_after=retry_after)
+
+
+def _unless_busy[T](check: Callable[[], T]) -> T | Refused:
+    """Run a password check, and say to come back when too many are running.
+
+    Returns:
+        What `check` returned, or the `busy` refusal.
+    """
+    try:
+        return check()
+    except PasswordBusy:
+        return Refused("busy", retry_after=1)
 
 
 def signed_session(
@@ -53,7 +62,7 @@ def signed_session(
     now: Clock,
 ) -> tuple[UserView, str] | JSONResponse:
     """Return the signed-in user and raw token, or a problem response."""
-    token = request.cookies.get(SESSION_COOKIE, "")
+    token = request.cookies.get(cookie_names(settings)[0], "")
     if not token:
         return problem(401, "unauthenticated", "Sign in.")
     with open_db() as db:
@@ -91,13 +100,7 @@ def _add_health(app: FastAPI) -> None:
         return finish(JSONResponse({"status": "ok"}))
 
 
-def _add_login(
-    app: FastAPI,
-    settings: Settings,
-    open_db: Opener,
-    throttle: LoginThrottle,
-    now: Clock,
-) -> None:
+def _add_login(app: FastAPI, deps: SignInDeps) -> None:
     """Register sign-in."""
 
     @app.post("/api/v1/auth/login", response_model=None)
@@ -107,19 +110,15 @@ def _add_login(
         Returns:
             The signed-in user, or a problem response.
         """
-        with open_db() as db:
-            outcome = attempt_login(
-                db,
-                LoginDeps(settings, throttle, now),
-                username=body.username,
-                password=body.password,
-                ip=client_ip(request, trusted_proxy=settings.trusted_proxy),
-            )
-        if isinstance(outcome, str):
-            return _reject(outcome)
+        address = limit_key(client_address(request, deps.settings))
+        outcome = _unless_busy(
+            lambda: sign_in(deps, username=body.username, password=body.password, address=address)
+        )
+        if isinstance(outcome, Refused):
+            return _reject(outcome.code, outcome.retry_after)
         user, token, csrf = outcome
         response = JSONResponse(user.model_dump())
-        set_auth_cookies(response, settings, token, csrf)
+        set_auth_cookies(response, deps.settings, token, csrf)
         return finish(response)
 
 
@@ -140,7 +139,7 @@ def _add_logout(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         with open_db() as db:
             drop_session(db, settings, token)
         response = Response(status_code=204)
-        clear_auth_cookies(response, secure=settings.cookie_secure)
+        clear_auth_cookies(response, settings)
         return finish(response)
 
 
@@ -180,7 +179,7 @@ def _add_locale(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         return finish(JSONResponse(updated.model_dump()))
 
 
-def _add_password(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
+def _add_password(app: FastAPI, deps: SignInDeps) -> None:
     """Register the password change."""
 
     @app.post("/api/v1/auth/password", response_model=None)
@@ -190,15 +189,23 @@ def _add_password(app: FastAPI, settings: Settings, open_db: Opener, now: Clock)
         Returns:
             An empty response, or a problem response.
         """
-        user = _user_of(signed_session(request, open_db, settings, now))
+        user = _user_of(signed_session(request, deps.open_db, deps.settings, deps.now))
         if isinstance(user, JSONResponse):
             return user
-        with open_db() as db:
-            code = change_password(db, UUID(user.id), body.current_password, body.new_password)
-        if code is not None:
-            return _reject(code)
+        address = limit_key(client_address(request, deps.settings))
+        refused = _unless_busy(
+            lambda: change_password(
+                deps,
+                UUID(user.id),
+                current=body.current_password,
+                new=body.new_password,
+                address=address,
+            )
+        )
+        if refused is not None:
+            return _reject(refused.code, refused.retry_after)
         response = Response(status_code=204)
-        clear_auth_cookies(response, secure=settings.cookie_secure)
+        clear_auth_cookies(response, deps.settings)
         return finish(response)
 
 
@@ -210,9 +217,10 @@ def add_auth_routes(
     now: Clock,
 ) -> None:
     """Register the session routes."""
+    deps = SignInDeps(settings, throttle, now, open_db)
     _add_health(app)
-    _add_login(app, settings, open_db, throttle, now)
+    _add_login(app, deps)
     _add_logout(app, settings, open_db, now)
     _add_me(app, settings, open_db, now)
     _add_locale(app, settings, open_db, now)
-    _add_password(app, settings, open_db, now)
+    _add_password(app, deps)

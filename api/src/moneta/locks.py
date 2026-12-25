@@ -9,6 +9,9 @@
 
 A transaction may skip a step. It never goes back to an earlier one.
 
+Sign-in locks are apart: `app_user`, then its `session` rows. No transaction holds one of
+these together with one of the above.
+
 The `import_batch` row owns the inbox rows of the batch, its confirmation groups, and its
 status. The `txn` row owns a registered line. A writer of inbox state locks the batch first and
 reads the rows after it, so a row it decides on cannot change before it commits. The job worker

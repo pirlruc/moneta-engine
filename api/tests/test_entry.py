@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from pytest import MonkeyPatch
 
+from auth_support import database_url
 from moneta.entry import main, run_server
 from moneta.settings import Settings
 
@@ -22,7 +23,7 @@ def test_serve_binds_the_configured_host() -> None:
         seen["host"] = host
         seen["port"] = port
 
-    code = run_server(Settings(bind_host="127.0.0.1"), launch)
+    code = run_server(Settings(database_url=database_url(), bind_host="127.0.0.1"), launch)
     assert code == 0
     assert seen["host"] == "127.0.0.1"
     assert seen["port"] == 8080
@@ -36,27 +37,15 @@ def test_serve_leaves_the_address_and_the_log_to_the_application() -> None:
     def launch(_app: object, **options: object) -> None:
         seen.update(options)
 
-    run_server(Settings(bind_host="127.0.0.1"), launch)
+    run_server(Settings(database_url=database_url(), bind_host="127.0.0.1"), launch)
     assert seen["proxy_headers"] is False
     assert seen["access_log"] is False
     assert seen["server_header"] is False
 
 
-def test_serve_reads_settings(monkeypatch: MonkeyPatch) -> None:
-    """`serve` passes the loaded settings to the binder."""
-
-    def run(settings: Settings) -> int:
-        assert settings.bind_host == "127.0.0.1"
-        return 0
-
-    monkeypatch.setattr("moneta.entry.run_server", run)
-    monkeypatch.setenv("MONETA_BIND_HOST", "127.0.0.1")
-    assert main(("serve",)) == 0
-
-
 def test_another_command_is_refused() -> None:
-    """Only serve is this entry point. The worker stays on the library CLI."""
-    assert main(("worker",)) == 2
+    """An unknown word and no word at all run nothing."""
+    assert main(("shell",)) == 2
     assert main(()) == 2
 
 

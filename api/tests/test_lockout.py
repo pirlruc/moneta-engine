@@ -41,23 +41,23 @@ def test_six_attempts_from_one_address_are_rate_limited(
     account: tuple[TestClient, str],
     clock: Clock,
 ) -> None:
-    """The sixth attempt in a minute is refused before the password is checked."""
+    """The sixth attempt in a minute is refused, whatever the name."""
     client, _username = account
-    for _ in range(5):
+
+    def try_name(name: str) -> tuple[int, str]:
+        """Sign in with a wrong password.
+
+        Returns:
+            The status code and the problem code.
+        """
         response = client.post(
             "/api/v1/auth/login",
-            json={"username": "nobody-else", "password": "not-the-password"},
+            json={"username": name, "password": "not-the-password"},
         )
-        assert response.status_code == 401
-    limited = client.post(
-        "/api/v1/auth/login",
-        json={"username": "nobody-else", "password": "not-the-password"},
-    )
-    assert limited.status_code == 429
-    assert limited.json()["code"] == "rate_limited"
+        return response.status_code, response.json()["code"]
+
+    for number in range(5):
+        assert try_name(f"nobody-{number}")[0] == 401
+    assert try_name("nobody-5") == (429, "rate_limited")
     clock.advance(seconds=61)
-    later = client.post(
-        "/api/v1/auth/login",
-        json={"username": "nobody-else", "password": "not-the-password"},
-    )
-    assert later.status_code == 401
+    assert try_name("nobody-5")[0] == 401

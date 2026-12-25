@@ -64,6 +64,8 @@ def serve(engine: Engine, stop: Stop, options: Options | None = None) -> None:
 def _run(engine: Engine, stop: Stop, options: Options) -> None:
     """Fit the active model once, then poll."""
     _alive(options)
+    if stop.requested:
+        return
     _warm(engine, options)
     while not stop.requested:
         if _round(engine, options) is None:

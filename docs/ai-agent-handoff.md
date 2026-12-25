@@ -17,8 +17,8 @@ Snapshot for the next agent. The backlog is [`docs/issues.yml`](issues.yml), and
 | --- | --- |
 | ME-001 to ME-006 | Released in 0.1.0. ME-006 (size deviation) ended with ME-007 |
 | ME-007, ME-OPS-001, PYDEVOPS-001 | Pins, workflows, and the Wolfi image: on `main` after the foundation pull request |
-| ME-008 | Open. HTTP edge, sign-in, and uploads. Done: the parser sandbox and uploads (T4), the HTTP edge (T3), and the CSV export (T5). Open: T1, T2 |
-| ME-009 | Open. The 0.1.0 image runs only `serve`: it cannot migrate, create a user, or start the worker |
+| ME-008 | Done. The HTTP edge, sign-in, uploads, and the CSV export |
+| ME-009 | Open. Every command is in `main` of this branch except `seed-demo`. `compose.yaml` and the smoke test (ME-009-T2) are left. The 0.1.0 image runs only `serve` |
 | ME-010 | Open. An import uses only rules. History, model, links, and templates are not called |
 | ME-011 | Open. Success responses have no schema, and lists are ordered by a random id |
 
@@ -52,6 +52,7 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 - The allocation-sum trigger is deferred, so it fires at commit. A host pytest uses `localhost:54329`; the CI container uses `host.docker.internal:54329`.
 - Ruff `D107` is ignored. Google style and pydoclint document `__init__` on the class.
 - `moneta/middleware.py` is the HTTP edge. Do not register `exception_handler(Exception)`: it runs outside these classes, loses the headers, and raises again, so the message reaches the log. A new log field goes on the allow-list in `moneta/logging.py`. A route that needs a body over 1 MiB gets an entry in the middleware.
+- `auth/client_address.py` is the only reader of `X-Forwarded-For`, and uvicorn runs with `proxy_headers=False`. A second reader would give a client a second address. The test client's peer is `testclient`, which resolves to `unknown`.
 - The order of row locks is written in `moneta/locks.py`. A new lock takes its place in that list. `routes/upload.py` holds no transaction during a parse.
 - The parse pool is one `forkserver` process per file. That process sets `RLIMIT_AS` to 512 MiB and `RLIMIT_CPU` to 30 seconds, and a timeout terminates it. The child answers on a pipe that the parent drains while the child writes, and its stdout and stderr go to the null device. A child runs the main script of its parent again: keep the application import in `docker/moneta` inside the `__main__` guard, or the child is over `RLIMIT_AS`. ME-009 must keep that for the worker command. `ParseError` carries a code, a row, and a column name, never cell text.
 - Workbook, CSV, and PDF fixtures are built in the test process. A statement file is not committed. The data-file check requires `SYNTHETIC-FIXTURE` on any synthetic fixture that is committed. An account hint is part of the parse result and must not be written to a log.
@@ -74,8 +75,13 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 - `alembic check` reports a false difference for an index on a JSON expression, so the inbox sorts on `import_row.value_date`. Staging fills it, and the upgrade backfills it. It is nullable, because 0.1.0 does not write it.
 - The worker is `jobs/loop.py`. A claim commits on its own with a token; the result transaction ends with an update by that token, and zero rows rolls it back (`jobs/lease.py`). A job must not write to its own `job` row, because the heartbeat updates it from another connection.
 - `enqueue` joins the waiting job of the same `dedupe_key` and locks it until the caller commits. A job given back to the queue loses its key, because a newer job may already hold it.
+- A dead apply job sets its preview to `failed` (`runs/abandon.py`, called where `jobs/lease.py` marks a job dead). `revert` still takes only `applied`, so lines a failed apply had committed are undone after a second, successful acceptance.
 - `run_once` does not do the nightly work; the loop calls `run_nightly` first. A test of one job needs no night.
 - `alembic.ini` sets up logging and turns off the loggers that exist. A test that reads `caplog` turns its logger back on. The worker does not use `logging`: it calls `moneta.logging.log`.
+- `entry.py` loads each command of `moneta.commands` when it is asked for, so `worker --check` imports no model and no API. Keep heavy imports out of `entry.py`, and keep the import in `docker/moneta` inside the `__main__` guard.
+- `DatabaseSettings` is what every database command reads; `Settings` adds the HTTP ones. Neither has a default URL.
+- `db upgrade` builds the Alembic configuration in code (`moneta/schema.py`) and holds `advisory_keys.UPGRADE` on an autocommit connection. A command test makes its own database (`api/tests/command_support.py`), because `user disable` counts every user.
+- A new `time.sleep` fails the suppression gate. Wait on `Stop.wait` or on an event.
 - `uq_model_run_active` allows one active run. Flush the cleared flag before another run becomes active: one flush writes rows in id order.
 - `import_batch` can hold several batches of one file hash when all but one are reverted. `existing_batch` skips the reverted ones.
 - A pending row with `decided_by` set is one a person reopened. Confirming it may take the next free occurrence.
@@ -90,14 +96,16 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 
 ## Suggested next work
 
-ME-008, then ME-009, ME-010, and ME-011. Release 0.2.0 after them, because the web client pins the published contract.
+ME-009, ME-010, then ME-011. Release 0.2.0 after them, because the web client pins the published contract.
 
 ## Auth notes
 
-- Cookies are `__Host-moneta_session` (HttpOnly) and `__Host-moneta_csrf` (readable). Mutating routes other than login require `X-CSRF-Token`.
-- Startup refuses a secret under 32 bytes, an empty household unless `MONETA_BOOTSTRAP=true`, or a non-loopback bind unless `MONETA_TRUSTED_PROXY=true`.
-- Five bad passwords lock the account for one minute, doubling up to 60. Five login attempts per minute per IP. A restart clears both counters.
+- Cookies are `__Host-moneta_session` (HttpOnly) and `__Host-moneta_csrf` (readable), or `moneta_session` and `moneta_csrf` with `MONETA_COOKIE_SECURE=false`. Mutating routes other than login require `X-CSRF-Token`.
+- Startup refuses a secret under 32 bytes, an empty household unless `MONETA_BOOTSTRAP=true`, or a non-loopback bind without `MONETA_TRUSTED_PROXIES` and secure cookies.
+- Five login attempts per minute per address. Five wrong passwords lock the pair of name and address for one minute, doubling up to 60. The name is the database's `lower()`. A restart clears the counters.
+- `auth/signin.py` holds both password checks. `begin()` counts an attempt before the hash runs; every path then calls `fail`, `succeed`, or `cancel`, or leaves it counted. No session is open during a hash.
+- Deleting expired sessions belongs to the worker (`jobs/sessions.py` on `feature-worker-lease`). The API does not do it.
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
-*Last updated: 2026-12-25 (parser sandbox, CSV export, classify batch, shared pipeline input, pipeline schema, inbox locks, worker lease, nightly work).*
+*Last updated: 2026-12-25 (HTTP edge, sign-in, inbox locks, complete revert, shared pipeline input, worker lease, operator commands).*
