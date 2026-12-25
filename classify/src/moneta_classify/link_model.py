@@ -59,11 +59,16 @@ class ParentPart:
 
 @dataclass(frozen=True)
 class StatementView:
-    """The statement figures a settlement proposal needs."""
+    """The statement figures a settlement proposal needs.
+
+    `merchant_key` is the debit name of the card account. A statement without one can
+    explain the debit of any card.
+    """
 
     statement_id: str
     amount_debited_minor: int
     due_date: date
+    merchant_key: str | None = None
 
 
 @dataclass(frozen=True)

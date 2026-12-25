@@ -60,7 +60,7 @@ def proposed(
         (),
         current(),
         {},
-        LinkContext((), "CARD TESTE", {}),
+        LinkContext((), frozenset({"CARD TESTE"}), {}),
         _THRESHOLD,
     )
     proposal = classify_batch(data)[0]

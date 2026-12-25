@@ -1,12 +1,13 @@
 """Staged lines that are not part of the ledger."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -48,6 +49,17 @@ class ImportRow(Base):
             "fingerprint",
             postgresql_where=text("status = 'pending'"),
         ),
+        Index(
+            "ix_import_row_pending_value_date_id",
+            text("value_date DESC"),
+            text("id DESC"),
+            postgresql_where=text("status = 'pending'"),
+        ),
+        Index("ix_import_row_group_id", "group_id", postgresql_where=text("group_id IS NOT NULL")),
+        Index("ix_import_row_batch_id_row_no", "batch_id", "row_no"),
+        Index("ix_import_row_txn_id", "txn_id"),
+        Index("ix_import_row_duplicate_of_txn_id", "duplicate_of_txn_id"),
+        Index("ix_import_row_duplicate_of_row_id", "duplicate_of_row_id"),
     )
 
     id: Mapped[UUID] = uuid_pk()
@@ -70,3 +82,7 @@ class ImportRow(Base):
     txn_id: Mapped[UUID | None] = mapped_column(ForeignKey("txn.id"))
     decided_by: Mapped[UUID | None] = mapped_column(ForeignKey("app_user.id"))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    explanation: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # A copy of `parsed['value_date']` for the inbox order: the cast is not immutable, and
+    # `alembic check` cannot compare an index on the expression.
+    value_date: Mapped[date | None] = mapped_column(Date)

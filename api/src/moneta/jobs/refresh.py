@@ -108,7 +108,7 @@ def _score(db: DbSession, lines: tuple[PipelineLine, ...]) -> dict[str, Pipeline
         (),
         None,
         {},
-        LinkContext((), "CARD TESTE", {}),
+        LinkContext((), frozenset({"CARD TESTE"}), {}),
         _THRESHOLD,
     )
     return {item.line_id: item for item in classify_batch(data)}

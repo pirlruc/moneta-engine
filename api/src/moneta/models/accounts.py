@@ -8,10 +8,10 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     Text,
-    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import CHAR, JSONB
@@ -47,6 +47,7 @@ class Account(Base):
     opened_on: Mapped[date | None] = mapped_column(Date)
     closed_on: Mapped[date | None] = mapped_column(Date)
     default_scope_id: Mapped[UUID | None] = mapped_column(ForeignKey("scope.id"))
+    settlement_merchant_key: Mapped[str | None] = mapped_column(Text)
 
 
 class ImportProfile(Base):
@@ -68,7 +69,15 @@ class ImportBatch(Base):
     __tablename__ = "import_batch"
     __table_args__ = (
         CheckConstraint("status in ('open', 'done', 'reverted', 'failed')", name="status"),
-        UniqueConstraint("account_id", "file_sha256"),
+        # One live batch for each file of an account. A reverted one frees the file.
+        Index(
+            "uq_import_batch_account_id_file_sha256_live",
+            "account_id",
+            "file_sha256",
+            unique=True,
+            postgresql_where=text("status <> 'reverted'"),
+        ),
+        Index("ix_import_batch_created_at_id", text("created_at DESC"), text("id DESC")),
     )
 
     id: Mapped[UUID] = uuid_pk()

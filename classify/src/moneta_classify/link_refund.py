@@ -13,14 +13,17 @@ _WINDOW = 120
 def propose_refunds(
     lines: Sequence[LinkLine],
     parts: Mapping[str, Sequence[ParentPart]],
+    candidates: Sequence[LinkLine] = (),
 ) -> list[RefundProposal]:
     """Link each refund to its most recent large enough purchase.
+
+    A candidate is a registered purchase. On the same day a line of the batch wins.
 
     Returns:
         One proposal per refund line. A refund with no purchase asks for history.
     """
-    rows = list(enumerate(lines))
-    return [_one(line, rows, parts) for _index, line in rows if line.txn_type is TxnType.REFUND]
+    hosting = list(enumerate((*candidates, *lines)))
+    return [_one(line, hosting, parts) for line in lines if line.txn_type is TxnType.REFUND]
 
 
 def _one(

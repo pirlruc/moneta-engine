@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     ForeignKey,
+    Index,
     Integer,
     SmallInteger,
     Text,
@@ -39,6 +40,9 @@ class CashbackEntry(Base):
     __tablename__ = "cashback_entry"
     __table_args__ = (
         CheckConstraint("source in ('estimated', 'statement', 'legacy')", name="source"),
+        Index("ix_cashback_entry_txn_id", "txn_id"),
+        Index("ix_cashback_entry_statement_id", "statement_id"),
+        Index("ix_cashback_entry_program_id_entry_date", "program_id", "entry_date"),
     )
 
     id: Mapped[UUID] = uuid_pk()

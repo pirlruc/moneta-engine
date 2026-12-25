@@ -8,6 +8,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     ForeignKey,
+    Index,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -25,6 +26,11 @@ class Statement(Base):
     """One card-statement period. Settlement points at the bank debit once confirmed."""
 
     __tablename__ = "statement"
+    __table_args__ = (
+        Index("ix_statement_account_id", "account_id"),
+        Index("ix_statement_batch_id", "batch_id"),
+        Index("ix_statement_settlement_txn_id", "settlement_txn_id"),
+    )
 
     id: Mapped[UUID] = uuid_pk()
     account_id: Mapped[UUID] = mapped_column(ForeignKey("account.id"))

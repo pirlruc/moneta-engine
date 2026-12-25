@@ -56,7 +56,7 @@ def batch(
         past=_past(),
         model=trained,
         templates=templates,
-        links=LinkContext((), "CARD TESTE", {}),
+        links=LinkContext((), frozenset({"CARD TESTE"}), {}),
         threshold=Decimal("0.85"),
     )
 
