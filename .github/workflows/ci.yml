@@ -38,7 +38,6 @@ jobs:
       app_install_command: uv sync --frozen --all-packages --all-groups
       test_compose_file: docker-compose.test.yml
       test_compose_services: postgres
-      hypothesis_profile: ci
 
   # vulture_deptry_gate runs deptry at the workspace root, which has no dependencies of its own.
   # This job runs both tools for each member (PY-QUAL-003).
