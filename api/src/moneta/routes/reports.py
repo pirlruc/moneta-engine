@@ -30,8 +30,8 @@ class _Span(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    start: date = Field(alias="from")
-    end: date = Field(alias="to")
+    start: Annotated[date, Field(alias="from")]
+    end: Annotated[date, Field(alias="to")]
 
 
 class _Window(_Span):

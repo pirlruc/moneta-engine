@@ -252,6 +252,7 @@ def _problem(verdict: Verdict) -> JSONResponse:
             ).model_dump()
         ]
         dumped["proposal"] = proposal
+        dumped["row_id"] = verdict.body.get("row_id")
     response = JSONResponse(
         dumped,
         status_code=verdict.status,
@@ -266,7 +267,7 @@ _TITLES = {
     "proposal_changed": "The proposal changed.",
     "attestation_mismatch": "The attestation does not match the selected rows.",
     "scope_required": "The account needs a default scope.",
-    "group_incomplete": "A confirmation group must be confirmed together.",
+    "group_incomplete": "A confirmation group is decided together.",
     "cash_account_required": "A cash account is required.",
     "invalid_body": "The body is invalid.",
     "invalid_cursor": "The cursor is invalid.",

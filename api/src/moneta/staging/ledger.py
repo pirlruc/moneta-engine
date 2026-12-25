@@ -3,6 +3,7 @@
 import hashlib
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -23,6 +24,7 @@ from moneta.models import (
     TxnLink,
 )
 from moneta.reading import day_of
+from moneta.staging.provenance import provenance_of
 from moneta_contracts.api import AllocationDraft
 
 
@@ -107,7 +109,11 @@ def _allocation(
     tags = _tag_ids(db, part.tags)
     if tags is None:
         return _plain(422, "invalid_body")
+    why = provenance_of(row)
     created = Allocation(
+        rule_id=why.rule_id,
+        rule_version=why.rule_version,
+        model_version=why.model_version,
         txn_id=txn_id,
         position=position,
         amount_minor=part.amount_minor,
@@ -148,6 +154,8 @@ def _mirror(db: DbSession, txn: Txn, words: _Text, line: _Amounts, actor: _Actor
         occurrence=0,
         confirmed_by=actor.user_id,
         confirmed_at=actor.now,
+        created_at=actor.now,
+        updated_at=actor.now,
     )
     db.add(mirror)
     db.flush()
@@ -210,12 +218,34 @@ def _txn(db: DbSession, row: ImportRow, words: _Text, line: _Amounts, actor: _Ac
         balance_after_minor=line.balance,
         fingerprint=row.fingerprint,
         occurrence=row.occurrence,
+        original_amount_minor=_integer(row.parsed.get("original_amount_minor")),
+        original_currency=_string(row.parsed.get("original_currency")),
+        fx_rate=_rate(row.parsed.get("fx_rate")),
         confirmed_by=actor.user_id,
         confirmed_at=actor.now,
+        created_at=actor.now,
+        updated_at=actor.now,
     )
 
 
-def close_batches(db: DbSession, batch_ids: set[UUID]) -> None:
+def _integer(value: object) -> int | None:
+    """Return the value when it is a whole number."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+def _string(value: object) -> str | None:
+    """Return the value when it is a string."""
+    return value if isinstance(value, str) else None
+
+
+def _rate(value: object) -> Decimal | None:
+    """Return the exchange rate stored as text."""
+    return Decimal(value) if isinstance(value, str) else None
+
+
+def close_batches(db: DbSession, batch_ids: set[UUID], now: datetime) -> None:
     """Mark a batch done once nothing in it is still pending."""
     for batch_id in batch_ids:
         batch = db.get(ImportBatch, batch_id)
@@ -229,6 +259,7 @@ def close_batches(db: DbSession, batch_ids: set[UUID]) -> None:
         )
         if batch is not None and batch.status == "open" and int(db.scalar(stmt) or 0) == 0:
             batch.status = "done"
+            batch.done_at = now
 
 
 def _audit(db: DbSession, txn_id: UUID, user_id: UUID, row: ImportRow) -> None:

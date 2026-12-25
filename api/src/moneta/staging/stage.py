@@ -10,11 +10,13 @@ from uuid import UUID
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DbSession
 
+from moneta.locks import lock_account, lock_batches
 from moneta.migration.carry import carried_parts, legacy_document
 from moneta.models import Account, Allocation, ImportBatch, ImportRow, Scope, Txn, TxnLink
 from moneta.rules.document import ruleset_version
 from moneta.rules.sources import compile_active
 from moneta.staging.decide import RowFate, fates
+from moneta.staging.provenance import explanation_of
 from moneta_classify.link_model import FxTrace, LineKey, LinkLine
 from moneta_classify.pipeline import classify_batch
 from moneta_classify.pipeline_types import (
@@ -64,24 +66,21 @@ def stage_file(
     Returns:
         The batch counts.
     """
-    scope = scope_code(db, account)
     lines = upload.statement.lines
     norms = normalize_lines(str(account.id), lines)
-    proposed = _proposals(str(account.id), scope, lines, norms, compile_active(db))
+    proposed = _proposals(
+        str(account.id), scope_code(db, account), lines, norms, compile_active(db)
+    )
     version = ruleset_version(db)
     chosen = fates(db, account.id, lines, norms)
     batch = _batch(account, user_id, upload, chosen, now)
     db.add(batch)
     db.flush()
     for index, fate in enumerate(chosen):
-        row = _row(
-            batch.id,
-            lines[index],
-            norms[index],
-            _carried(db, proposed[index], lines[index], norms[index]),
-            fate,
-        )
+        document = _carried(db, _document(proposed[index]), lines[index], norms[index])
+        row = _row(batch.id, lines[index], norms[index], document, fate)
         row.proposal_ruleset_version = version
+        row.explanation = explanation_of(proposed[index], document["source"])
         db.add(row)
     db.flush()
     return StagedBatch(
@@ -98,9 +97,11 @@ def revert_batch(db: DbSession, batch_id: UUID, *, force: bool, now: datetime) -
     Returns:
         `edited` when a registered line changed after confirmation, else None.
     """
-    batch = db.get(ImportBatch, batch_id)
-    if batch is None:
+    found = db.get(ImportBatch, batch_id)
+    if found is None:
         return "missing"
+    lock_account(db, found.account_id)
+    batch = lock_batches(db, [batch_id])[batch_id]
     if batch.status == "reverted":
         return None
     if not force and _edited(db, batch_id):
@@ -150,11 +151,11 @@ def _proposals(
     lines: list[ParsedLine],
     norms: list[NormalizedLine],
     rules: CompiledRuleset,
-) -> list[dict[str, object]]:
+) -> list[PipelineProposal]:
     """Propose a label for every line. Nothing is registered.
 
     Returns:
-        The proposal documents, in file order.
+        The proposals with their explanations, in file order.
     """
     built = tuple(
         _pipe(index, line, norm, account_id, scope)
@@ -169,8 +170,8 @@ def _proposals(
         LinkContext((), frozenset({"CARD TESTE"}), {}),
         _THRESHOLD,
     )
-    found = {item.line_id: item for item in classify_batch(data)}
-    return [_document(found[str(index)]) for index in range(len(lines))]
+    found = {item.line_id: item for item in classify_batch(data, explain=True)}
+    return [found[str(index)] for index in range(len(lines))]
 
 
 def _pipe(
@@ -345,6 +346,9 @@ def _parsed(line: ParsedLine, norm: NormalizedLine) -> dict[str, object]:
         "amount_minor": line.amount_minor,
         "currency": line.currency,
         "balance_after_minor": line.balance_after_minor,
+        "original_amount_minor": line.original_amount_minor,
+        "original_currency": line.original_currency,
+        "fx_rate": None if line.fx_rate is None else str(line.fx_rate),
     }
 
 
@@ -360,6 +364,8 @@ def _edited(db: DbSession, batch_id: UUID) -> bool:
         .where(
             Txn.batch_id == batch_id,
             Txn.updated_at > Txn.confirmed_at,
+            # Lines registered by 0.1.0 took `updated_at` from the database clock.
+            Txn.updated_at != Txn.created_at,
         )
     )
     return int(db.scalar(stmt) or 0) > 0

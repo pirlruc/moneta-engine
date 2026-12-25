@@ -519,7 +519,7 @@ milestones:
             guardrail_refs:
               - DOCKER-RUN-006
           - id: ME-009-T3
-            status: open
+            status: done
             title: Make the worker survive a crash, a restart, and a missed minute
             instructions:
               files:
@@ -597,7 +597,7 @@ milestones:
               - SQL-KEY-002
               - SQL-MIG-003
           - id: ME-010-T4
-            status: open
+            status: done
             title: Lock the batch for every change of the inbox
             instructions:
               files:

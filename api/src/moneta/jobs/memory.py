@@ -3,6 +3,7 @@
 from moneta_classify.model import MemoryModel
 
 _MODELS: dict[str, MemoryModel] = {}
+_REFUSED: set[str] = set()
 
 
 def remember(version: str, model: MemoryModel) -> None:
@@ -27,6 +28,17 @@ def loaded(version: str) -> bool:
     return version in _MODELS
 
 
+def refuse(version: str) -> None:
+    """Remember a version that could not be fitted, so that it is not tried again."""
+    _REFUSED.add(version)
+
+
+def refused(version: str) -> bool:
+    """Return whether this process already failed to fit that version."""
+    return version in _REFUSED
+
+
 def reset_memory() -> None:
     """Drop the in-process model. Tests use this between cases."""
     _MODELS.clear()
+    _REFUSED.clear()

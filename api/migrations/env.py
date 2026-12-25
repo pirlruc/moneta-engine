@@ -37,11 +37,16 @@ def run_migrations_online() -> None:
 
     A connection passed in `config.attributes["connection"]` must not be in a transaction,
     because a concurrent index build commits.
+
+    Raises:
+        TypeError: The attribute holds something else than a connection.
     """
-    given = config.attributes.get("connection")
-    if given is not None:
+    given: object = config.attributes.get("connection")
+    if isinstance(given, Connection):
         _run_on(given)
         return
+    if given is not None:
+        raise TypeError("the `connection` attribute must be a SQLAlchemy connection")
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",

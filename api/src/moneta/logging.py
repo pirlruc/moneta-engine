@@ -7,7 +7,7 @@ cannot reach the log by accident.
 import json
 import sys
 
-_FIELDS = frozenset({"count", "type", "route"})
+_FIELDS = frozenset({"type", "route", "id", "kind", "code", "count"})
 
 
 def log(event: str, **fields: str | int) -> None:
