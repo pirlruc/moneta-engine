@@ -10,7 +10,6 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from auth_support import database
-from moneta.cli import main
 from moneta.jobs.memory import reset_memory
 from moneta.jobs.queue import enqueue
 from moneta.jobs.retrain import _save, _Stored, _weight
@@ -195,14 +194,6 @@ def test_an_active_model_missing_from_memory_is_rebuilt() -> None:
         warm_up(db, now)
         db.execute(delete(ModelRun).where(ModelRun.version == "v-warm"))
         _wipe(db)
-
-
-def test_worker_is_the_only_command() -> None:
-    """`worker` runs one pass. Another command is refused."""
-    now = datetime(2024, 6, 7, 8, 0, tzinfo=UTC)
-    with _db() as db:
-        assert main(("serve",), db, now) == 2
-        assert main(("worker",), db, now) == 0
 
 
 def _down(_db: Session, _job: Job, _now: datetime) -> None:

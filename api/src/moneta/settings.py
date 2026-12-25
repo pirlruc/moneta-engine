@@ -6,8 +6,6 @@ from typing import Annotated
 from pydantic import BeforeValidator, Field
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-_LOCAL = "postgresql+psycopg://moneta:moneta@localhost:54329/moneta"
-
 
 def _networks(value: object) -> object:
     """Read a comma-separated list. A bare address is a network of one host.
@@ -26,12 +24,17 @@ def _networks(value: object) -> object:
 _Proxies = Annotated[tuple[IPv4Network | IPv6Network, ...], NoDecode, BeforeValidator(_networks)]
 
 
-class Settings(BaseSettings):
-    """What the process must know before it serves traffic."""
+class DatabaseSettings(BaseSettings):
+    """What every command that opens the database must know. It has no default URL."""
 
     model_config = SettingsConfigDict(env_prefix="MONETA_", extra="ignore")
 
-    database_url: Annotated[str, Field(validation_alias="DATABASE_URL")] = _LOCAL
+    database_url: Annotated[str, Field(validation_alias="DATABASE_URL", min_length=1)]
+
+
+class Settings(DatabaseSettings):
+    """What the process must know before it serves traffic."""
+
     session_secret: str = ""
     identifier_key: str = ""
     trusted_proxies: _Proxies = ()
@@ -48,5 +51,6 @@ def load_settings() -> Settings:
 
     Returns:
         The process settings. Empty secrets stay empty so startup can refuse them.
+        A missing `DATABASE_URL` or an unreadable value is a validation error.
     """
     return Settings()

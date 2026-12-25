@@ -9,7 +9,9 @@ from moneta.settings import Settings
 _Object = dict[str, object]
 _REFERENCE = "#/components/schemas/{model}"
 # FastAPI's own shapes for a refused request. The application answers `Problem` instead.
-_UNUSED = ("HTTPValidationError", "ValidationError")
+_REPLACED = ("HTTPValidationError", "ValidationError")
+# The document is built from the routes, and no connection is opened.
+_UNUSED = "postgresql+psycopg://unused"
 
 
 def build_document() -> _Object:
@@ -18,7 +20,7 @@ def build_document() -> _Object:
     Returns:
         The document FastAPI builds from the registered routes, with the problem answers.
     """
-    document = cast("_Object", create_app(Settings()).openapi())
+    document = cast("_Object", create_app(Settings(database_url=_UNUSED)).openapi())
     _add_problem(_child(_child(document, "components"), "schemas"))
     for path in _child(document, "paths"):
         methods = _child(_child(document, "paths"), path)
@@ -38,7 +40,7 @@ def _add_problem(schemas: _Object) -> None:
     schemas.update(_child(schema, "$defs"))
     del schema["$defs"]
     schemas["Problem"] = schema
-    for name in _UNUSED:
+    for name in _REPLACED:
         schemas.pop(name, None)
 
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The image runs `worker`, `worker --check`, `db upgrade`, `db check`, `user create`, `user disable`, `user reset-password`, `migrate-legacy`, and `parity-report`. The README lists their exit codes. A password is read from standard input.
+
 ### Fixed
 
 - Two uploads at the same time could leave the same line pending twice, or answer 500 for two copies of one file.
@@ -34,7 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The image is built from Wolfi packages. It has no shell and no package manager, and the application files are read-only for the runtime user.
 - A conversion fee, its stamp duty, and a refund copy the split of their purchase when both are in one file.
 - A refund that found no purchase is proposed from the purchases of its merchant, and its confidence stays under the high band.
-- The database has four new revisions. They add the columns of the pipeline and the worker, and the indexes of the lists, the history, and the inbox. A reverted file no longer holds its hash in the database. Run `alembic upgrade head` before the new application. A downgrade keeps every batch, and changes the stored hash of the extra batches of one file.
+- The database has four new revisions. They add the columns of the pipeline and the worker, and the indexes of the lists, the history, and the inbox. A reverted file no longer holds its hash in the database. Run `moneta db upgrade` before the new application. A downgrade keeps every batch, and changes the stored hash of the extra batches of one file.
+- `DATABASE_URL` has no default. A command that needs it and does not get it stops with status 3.
+- `serve` and `worker` do not start on a database that is not at head.
 - A worker claim is committed before the job runs, has a token, and lasts two minutes while it is renewed. A result is written only while the claim is still held. A lost database is tried again three times; any other failure makes the job dead at once.
 - The worker logs one JSON line for each event, with the job id, its kind, a fixed code, and the class name of the error.
 - A request for a job that already waits joins it, and keeps it from running until the request is committed.
@@ -48,7 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An apply whose job is dead no longer leaves its preview `applying`. The preview is `failed` and can be accepted again.
 - A worker that is killed no longer retries the same job for ever, and one failed job no longer stops it or leaves a partial write.
+- A command that was started without `DATABASE_URL` no longer uses a local database.
 - The nightly work is no longer queued at every poll of 03:00, or missed when the worker is busy then.
 - A model that cannot be fitted is no longer fitted again at every poll.
 - A refund no longer has zero parts at full confidence.

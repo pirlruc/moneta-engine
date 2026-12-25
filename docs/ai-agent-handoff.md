@@ -17,8 +17,8 @@ Snapshot for the next agent. The backlog is [`docs/issues.yml`](issues.yml), and
 | --- | --- |
 | ME-001 to ME-006 | Released in 0.1.0. ME-006 (size deviation) ended with ME-007 |
 | ME-007, ME-OPS-001, PYDEVOPS-001 | Pins, workflows, and the Wolfi image: on `main` after the foundation pull request |
-| ME-008 | Open. HTTP edge, sign-in, and uploads. Done: the parser sandbox and uploads (T4), the HTTP edge (T3), the CSV export (T5), the client address (T1), and the sign-in limiter (T2) |
-| ME-009 | Open. The 0.1.0 image runs only `serve`: it cannot migrate, create a user, or start the worker |
+| ME-008 | Done. The HTTP edge, sign-in, uploads, and the CSV export |
+| ME-009 | Open. Every command is in `main` of this branch except `seed-demo`. `compose.yaml` and the smoke test (ME-009-T2) are left. The 0.1.0 image runs only `serve` |
 | ME-010 | Open. An import uses only rules. History, model, links, and templates are not called |
 | ME-011 | Open. One error table and the typed base are in, with sign-in, probes, members, scopes, and accounts typed. Lists are ordered by a random id |
 
@@ -78,8 +78,13 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 - `alembic check` reports a false difference for an index on a JSON expression, so the inbox sorts on `import_row.value_date`. Staging fills it, and the upgrade backfills it. It is nullable, because 0.1.0 does not write it.
 - The worker is `jobs/loop.py`. A claim commits on its own with a token; the result transaction ends with an update by that token, and zero rows rolls it back (`jobs/lease.py`). A job must not write to its own `job` row, because the heartbeat updates it from another connection.
 - `enqueue` joins the waiting job of the same `dedupe_key` and locks it until the caller commits. A job given back to the queue loses its key, because a newer job may already hold it.
+- A dead apply job sets its preview to `failed` (`runs/abandon.py`, called where `jobs/lease.py` marks a job dead). `revert` still takes only `applied`, so lines a failed apply had committed are undone after a second, successful acceptance.
 - `run_once` does not do the nightly work; the loop calls `run_nightly` first. A test of one job needs no night.
 - `alembic.ini` sets up logging and turns off the loggers that exist. A test that reads `caplog` turns its logger back on. The worker does not use `logging`: it calls `moneta.logging.log`.
+- `entry.py` loads each command of `moneta.commands` when it is asked for, so `worker --check` imports no model and no API. Keep heavy imports out of `entry.py`, and keep the import in `docker/moneta` inside the `__main__` guard.
+- `DatabaseSettings` is what every database command reads; `Settings` adds the HTTP ones. Neither has a default URL.
+- `db upgrade` builds the Alembic configuration in code (`moneta/schema.py`) and holds `advisory_keys.UPGRADE` on an autocommit connection. A command test makes its own database (`api/tests/command_support.py`), because `user disable` counts every user.
+- A new `time.sleep` fails the suppression gate. Wait on `Stop.wait` or on an event.
 - `uq_model_run_active` allows one active run. Flush the cleared flag before another run becomes active: one flush writes rows in id order.
 - `import_batch` can hold several batches of one file hash when all but one are reverted. `existing_batch` skips the reverted ones.
 - A pending row with `decided_by` set is one a person reopened. Confirming it may take the next free occurrence.
@@ -92,7 +97,7 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 
 ## Suggested next work
 
-ME-008, then ME-009, ME-010, and ME-011. Release 0.2.0 after them, because the web client pins the published contract.
+ME-009, ME-010, then ME-011. Release 0.2.0 after them, because the web client pins the published contract.
 
 ## Auth notes
 
@@ -104,4 +109,4 @@ ME-008, then ME-009, ME-010, and ME-011. Release 0.2.0 after them, because the w
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
-*Last updated: 2026-12-25 (parser sandbox, CSV export, classify batch, pipeline schema, inbox locks, worker lease, nightly work).*
+*Last updated: 2026-12-25 (HTTP edge, sign-in, inbox locks, complete revert, worker lease, operator commands).*
