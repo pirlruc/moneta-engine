@@ -378,7 +378,7 @@ milestones:
               - CI-018
               - CI-034
       - id: ME-008
-        status: open
+        status: done
         title: Harden the HTTP edge, sign-in, and uploads
         overview:
           problem: >-
