@@ -188,16 +188,28 @@ def _named(row: ImportRow, members: list[ImportRow], named: list[ConfirmItem]) -
     Returns:
         A refusal when a member is missing, unknown, named twice, or changed.
     """
-    ids = [item.row_id for item in named]
-    if len(set(ids)) != len(ids):
-        return _plain(422, "invalid_body")
     pending = {member.id: member for member in members}
-    if not set(ids) <= set(pending):
-        return _plain(409, "conflict")
-    if set(pending) - set(ids) - {row.id}:
-        return _plain(422, "group_incomplete")
+    refused = _listing(row.id, set(pending), [item.row_id for item in named])
+    if refused is not None:
+        return refused
     checked = (_shown(pending[item.row_id], item) for item in named)
     return next((found for found in checked if isinstance(found, Verdict)), None)
+
+
+def _listing(clicked: UUID, pending: set[UUID], named: list[UUID]) -> Verdict | None:
+    """Compare the rows that were named with the rows that are pending in the group.
+
+    Returns:
+        A refusal when a row is named twice, is not a member, or is left out.
+    """
+    listed = set(named)
+    if len(listed) != len(named):
+        return _plain(422, "invalid_body")
+    if not listed <= pending:
+        return _plain(409, "conflict")
+    if pending - listed - {clicked}:
+        return _plain(422, "group_incomplete")
+    return None
 
 
 def _seen(row: ImportRow, digest: str, parts: list[AllocationDraft]) -> bool:

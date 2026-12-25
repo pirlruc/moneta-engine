@@ -10,7 +10,7 @@ from uuid import UUID
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DbSession
 
-from moneta.locks import lock_batches
+from moneta.locks import lock_account, lock_batches
 from moneta.migration.carry import carried_parts, legacy_document
 from moneta.models import Account, Allocation, ImportBatch, ImportRow, Scope, Txn, TxnLink
 from moneta.rules.document import ruleset_version
@@ -97,9 +97,11 @@ def revert_batch(db: DbSession, batch_id: UUID, *, force: bool, now: datetime) -
     Returns:
         `edited` when a registered line changed after confirmation, else None.
     """
-    batch = lock_batches(db, [batch_id]).get(batch_id)
-    if batch is None:
+    found = db.get(ImportBatch, batch_id)
+    if found is None:
         return "missing"
+    lock_account(db, found.account_id)
+    batch = lock_batches(db, [batch_id])[batch_id]
     if batch.status == "reverted":
         return None
     if not force and _edited(db, batch_id):

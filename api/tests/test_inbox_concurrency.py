@@ -15,6 +15,7 @@ from concurrency_support import Rival, row, user_id
 from import_support import _CSV, _household, _txn_count_for
 from ledger_support import call
 from moneta.jobs import refresh
+from moneta.locks import lock_account
 from moneta.models import ImportBatch, Txn
 from moneta.staging.bodies import ConfirmBody, ProposalEdit, SkipBody
 from moneta.staging.confirm import confirm_one
@@ -171,6 +172,23 @@ def test_a_revert_waits_for_a_confirm(account: tuple[TestClient, str]) -> None:
         assert rival.blocked
         assert rival.join() is None
         assert _registered(inbox.batch_id) == ("reverted", 0)
+
+
+def test_a_revert_waits_for_an_upload(account: tuple[TestClient, str]) -> None:
+    """An upload holds the account while it compares a file with what is registered."""
+    with _inbox(account) as inbox:
+
+        def revert(db: DbSession) -> object:
+            return revert_batch(db, inbox.batch_id, force=False, now=_NOW)
+
+        engine = create_engine(database_url())
+        with DbSession(engine) as db:
+            assert lock_account(db, UUID(inbox.account_id)) is not None
+            rival = Rival(revert)
+            db.commit()
+        engine.dispose()
+        assert rival.blocked
+        assert rival.join() is None
 
 
 def _while_confirming(inbox: Inbox, action: Callable[[DbSession], object]) -> Rival:
