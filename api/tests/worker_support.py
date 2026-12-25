@@ -5,14 +5,19 @@ first one goes on only when the second has finished or is waiting for a lock.
 """
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
 from uuid import UUID
 
-from sqlalchemy import create_engine, delete, func, select, text
+import pytest
+from sqlalchemy import Engine, create_engine, delete, func, select, text
 from sqlalchemy.orm import Session as DbSession
 
 from auth_support import database_url
+from moneta.jobs import loop as looping
+from moneta.jobs.queue import enqueue
 from moneta.models import Job, Setting
 
 _WAITING = text(
@@ -20,6 +25,8 @@ _WAITING = text(
 )
 _SETTINGS = ("confirmations_since_retrain", "worker.nightly_last", "worker-test-marker")
 _DEADLINE = 10.0
+# After 03:00, with the night already recorded, so a loop queues nothing of its own.
+NOW = datetime(2024, 7, 1, 12, tzinfo=UTC)
 
 
 class Rival:
@@ -97,3 +104,40 @@ def read_job(job_id: UUID) -> Job:
         db.expunge(found)
     engine.dispose()
     return found
+
+
+@pytest.fixture(name="engine")
+def idle_engine() -> Iterator[Engine]:
+    """An empty queue whose night has run."""
+    wipe_jobs()
+    engine = create_engine(database_url())
+    with DbSession(engine) as db:
+        db.add(Setting(key="worker.nightly_last", value=NOW.date().isoformat()))
+        db.commit()
+    yield engine
+    engine.dispose()
+    wipe_jobs()
+
+
+def loop_options(
+    folder: Path,
+    act: looping.Act | None,
+    now: datetime = NOW,
+    grace: float = 20.0,
+) -> looping.Options:
+    """Options for one test loop."""
+    return looping.Options(
+        act=act, clock=lambda: now, health=folder / "alive", pause=0.01, grace=grace
+    )
+
+
+def queued_retrain(engine: Engine, reason: str, when: datetime = NOW) -> UUID:
+    """Queue one retrain.
+
+    Returns:
+        The job id.
+    """
+    with DbSession(engine) as db:
+        job_id = enqueue(db, "retrain_model", {"reason": reason}, when).id
+        db.commit()
+    return job_id

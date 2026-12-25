@@ -497,7 +497,7 @@ milestones:
           - PY-SEC-003
         tasks:
           - id: ME-009-T1
-            status: open
+            status: done
             title: Add the worker, db, and user commands
             instructions:
               files:
@@ -516,6 +516,7 @@ milestones:
                 - .github/workflows/container.yml
             verification:
               - docker compose up --wait
+              - The smoke test signs in a user made by `user create`
             guardrail_refs:
               - DOCKER-RUN-006
           - id: ME-009-T3
@@ -530,6 +531,17 @@ milestones:
             guardrail_refs:
               - APP-PIPE-001
               - APP-PIPE-002
+          - id: ME-009-T4
+            status: open
+            title: Fill a database with synthetic lines for a demonstration
+            instructions:
+              files:
+                - api/src/moneta/commands
+            verification:
+              - sh scripts/check-ci-local.sh
+              - The command refuses a database that holds a registered line
+            guardrail_refs:
+              - DOCKER-RUN-004
       - id: ME-010
         status: open
         title: Use the whole classification pipeline on import
