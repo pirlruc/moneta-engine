@@ -517,7 +517,7 @@ milestones:
             guardrail_refs:
               - DOCKER-RUN-006
           - id: ME-009-T3
-            status: open
+            status: done
             title: Make the worker survive a crash, a restart, and a missed minute
             instructions:
               files:
