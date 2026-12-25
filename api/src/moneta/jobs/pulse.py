@@ -1,6 +1,5 @@
 """A thread that repeats one call while the main thread is busy."""
 
-import logging
 import threading
 import time
 from collections.abc import Callable
@@ -8,7 +7,7 @@ from types import TracebackType
 
 from sqlalchemy.exc import SQLAlchemyError
 
-_LOG = logging.getLogger(__name__)
+from moneta.logging import log
 
 
 class Pulse:
@@ -55,4 +54,4 @@ class Pulse:
             try:
                 self._beat()
             except (SQLAlchemyError, OSError) as exc:
-                _LOG.warning("beat_failed error=%s", type(exc).__name__)
+                log("beat_failed", type=type(exc).__name__)

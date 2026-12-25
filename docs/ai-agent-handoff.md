@@ -75,7 +75,7 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 - The worker is `jobs/loop.py`. A claim commits on its own with a token; the result transaction ends with an update by that token, and zero rows rolls it back (`jobs/lease.py`). A job must not write to its own `job` row, because the heartbeat updates it from another connection.
 - `enqueue` joins the waiting job of the same `dedupe_key` and locks it until the caller commits. A job given back to the queue loses its key, because a newer job may already hold it.
 - `run_once` does not do the nightly work; the loop calls `run_nightly` first. A test of one job needs no night.
-- `alembic.ini` sets up logging and turns off the loggers that exist. A test that reads `caplog` turns its logger back on.
+- `alembic.ini` sets up logging and turns off the loggers that exist. A test that reads `caplog` turns its logger back on. The worker does not use `logging`: it calls `moneta.logging.log`.
 - `uq_model_run_active` allows one active run. Flush the cleared flag before another run becomes active: one flush writes rows in id order.
 - `import_batch` can hold several batches of one file hash when all but one are reverted. `existing_batch` still returns any of them.
 

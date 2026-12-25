@@ -1,6 +1,5 @@
 """The worker process: poll, do the night, run one job, say it is alive, and stop on request."""
 
-import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -16,9 +15,9 @@ from moneta.jobs.nightly import run_nightly
 from moneta.jobs.pulse import Pulse
 from moneta.jobs.stop import Interrupted, Stop, listening
 from moneta.jobs.worker import Beat, run_once, warm_up
+from moneta.logging import log
 from moneta.models import Job
 
-_LOG = logging.getLogger(__name__)
 Act = Callable[[DbSession, Job, datetime], None]
 
 
@@ -59,7 +58,7 @@ def serve(engine: Engine, stop: Stop, options: Options | None = None) -> None:
         try:
             _run(engine, stop, chosen)
         except Interrupted:
-            _LOG.warning("stopped_during_work")
+            log("stopped_during_work")
 
 
 def _run(engine: Engine, stop: Stop, options: Options) -> None:
@@ -83,7 +82,7 @@ def _warm(engine: Engine, options: Options) -> None:
             with DbSession(engine) as db:
                 warm_up(db, options.clock())
         except (SQLAlchemyError, ValueError, MemoryError) as exc:
-            _LOG.warning("warm_up_failed error=%s", type(exc).__name__)
+            log("warm_up_failed", type=type(exc).__name__)
 
 
 def _round(engine: Engine, options: Options) -> UUID | None:
@@ -100,7 +99,7 @@ def _round(engine: Engine, options: Options) -> UUID | None:
             db.commit()
             ran = run_once(db, now, options.act, beat)
     except SQLAlchemyError as exc:
-        _LOG.warning("round_failed error=%s", type(exc).__name__)
+        log("round_failed", type=type(exc).__name__)
         return None
     _alive(options)
     return ran

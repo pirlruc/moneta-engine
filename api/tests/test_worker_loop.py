@@ -1,6 +1,5 @@
 """The loop stops on a signal, renews its claim, survives a lost database, and reports health."""
 
-import logging
 import os
 import signal
 import threading
@@ -118,11 +117,9 @@ def test_a_hung_job_stops_renewing() -> None:
 
 
 def test_a_lost_database_does_not_end_the_loop(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Each round fails, is logged by its class name, and the health file grows old."""
-    # The migration fixture reads alembic.ini, and its log setup turns other loggers off.
-    monkeypatch.setattr(logging.getLogger("moneta.jobs.loop"), "disabled", False)
     away = make_url(database_url()).set(port=1)
     engine = create_engine(away)
     rounds: list[int] = []
@@ -138,8 +135,9 @@ def test_a_lost_database_does_not_end_the_loop(
     engine.dispose()
 
     assert len(rounds) == 3
-    assert "round_failed error=OperationalError" in caplog.text
-    assert "warm_up_failed error=OperationalError" in caplog.text
+    written = capsys.readouterr().err
+    assert '{"event": "round_failed", "type": "OperationalError"}' in written
+    assert '{"event": "warm_up_failed", "type": "OperationalError"}' in written
 
 
 def test_a_stop_during_the_warm_up_ends_the_worker(

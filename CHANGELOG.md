@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A refund that found no purchase is proposed from the purchases of its merchant, and its confidence stays under the high band.
 - The database has four new revisions. They add the columns of the pipeline and the worker, and the indexes of the lists, the history, and the inbox. A reverted file no longer holds its hash in the database. Run `alembic upgrade head` before the new application. A downgrade keeps every batch, and changes the stored hash of the extra batches of one file.
 - A worker claim is committed before the job runs, has a token, and lasts two minutes while it is renewed. A result is written only while the claim is still held. A lost database is tried again three times; any other failure makes the job dead at once.
+- The worker logs one JSON line for each event, with the job id, its kind, a fixed code, and the class name of the error.
 - A request for a job that already waits joins it, and keeps it from running until the request is committed.
 - The nightly work runs once for each day at the first poll after 03:00 UTC. It deletes sessions a day after they end, done jobs after 30 days, dead jobs after 180, and previews after 180, and it counts the recent hits of each rule.
 - A long apply commits every 500 lines.
