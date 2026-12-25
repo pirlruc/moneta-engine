@@ -495,7 +495,7 @@ milestones:
           - PY-SEC-003
         tasks:
           - id: ME-009-T1
-            status: open
+            status: done
             title: Add the worker, db, and user commands
             instructions:
               files:
@@ -514,6 +514,7 @@ milestones:
                 - .github/workflows/container.yml
             verification:
               - docker compose up --wait
+              - The smoke test signs in a user made by `user create`. `seed-demo` is not part of ME-009-T1; it has its own task text and comes later
             guardrail_refs:
               - DOCKER-RUN-006
           - id: ME-009-T3

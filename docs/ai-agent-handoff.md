@@ -18,7 +18,7 @@ Snapshot for the next agent. The backlog is [`docs/issues.yml`](issues.yml), and
 | ME-001 to ME-006 | Released in 0.1.0. ME-006 (size deviation) ended with ME-007 |
 | ME-007, ME-OPS-001, PYDEVOPS-001 | Pins, workflows, and the Wolfi image: on `main` after the foundation pull request |
 | ME-008 | Open. HTTP edge, sign-in, and uploads |
-| ME-009 | Open. The 0.1.0 image runs only `serve`: it cannot migrate, create a user, or start the worker |
+| ME-009 | Open. Every command is in `main` of this branch except `seed-demo`. `compose.yaml` and the smoke test (ME-009-T2) are left. The 0.1.0 image runs only `serve` |
 | ME-010 | Open. An import uses only rules. History, model, links, and templates are not called |
 | ME-011 | Open. Success responses have no schema, and lists are ordered by a random id |
 
@@ -74,6 +74,10 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 - `enqueue` joins the waiting job of the same `dedupe_key` and locks it until the caller commits. A job given back to the queue loses its key, because a newer job may already hold it.
 - `run_once` does not do the nightly work; the loop calls `run_nightly` first. A test of one job needs no night.
 - `alembic.ini` sets up logging and turns off the loggers that exist. A test that reads `caplog` turns its logger back on.
+- `entry.py` loads each command of `moneta.commands` when it is asked for, so `worker --check` imports no model and no API. Keep heavy imports out of `entry.py`, and keep the import in `docker/moneta` inside the `__main__` guard.
+- `DatabaseSettings` is what every database command reads; `Settings` adds the HTTP ones. Neither has a default URL.
+- `db upgrade` builds the Alembic configuration in code (`moneta/schema.py`) and holds `advisory_keys.UPGRADE` on an autocommit connection. A command test makes its own database (`api/tests/command_support.py`), because `user disable` counts every user.
+- A new `time.sleep` fails the suppression gate. Wait on `Stop.wait` or on an event.
 - `uq_model_run_active` allows one active run. Flush the cleared flag before another run becomes active: one flush writes rows in id order.
 - `import_batch` can hold several batches of one file hash when all but one are reverted. `existing_batch` still returns any of them.
 
@@ -89,4 +93,4 @@ ME-008, then ME-009, ME-010, and ME-011. Release 0.2.0 after them, because the w
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
-*Last updated: 2026-12-25 (worker lease, nightly work).*
+*Last updated: 2026-12-25 (worker lease, operator commands).*

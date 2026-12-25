@@ -33,7 +33,65 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
   ghcr.io/pirlruc/moneta-engine@sha256:9ff48d8593f625529d4b85654b9049ba280490adc9b1ac9236efc56b85b95f73
 ```
 
-`MONETA_SESSION_SECRET` and `MONETA_IDENTIFIER_KEY` are at least 32 bytes and are not stored in the image. Binding outside the loopback requires `MONETA_TRUSTED_PROXY=true`. The command is `moneta serve`. It does not register a line.
+`MONETA_SESSION_SECRET` and `MONETA_IDENTIFIER_KEY` are at least 32 bytes and are not stored in the image. Binding outside the loopback requires `MONETA_TRUSTED_PROXY=true`. The command is `serve`, the default. It does not register a line.
+
+## Commands
+
+The image entry point is `moneta`, so a command follows the image name. `alembic.ini` is not in the image and is not needed. `v0.1.0` has only `serve`; the other commands ship in the next release.
+
+| Command | Does | Needs |
+|---|---|---|
+| `serve` (default) | Listens on port 8080 | `DATABASE_URL`, both secrets, the bind and proxy settings |
+| `worker` | Runs jobs until SIGTERM | `DATABASE_URL` |
+| `worker --check` | Says whether the worker loop is alive | Nothing |
+| `db upgrade` | Applies the pending migrations, one runner at a time | `DATABASE_URL` |
+| `db check` | Says whether the database is at head | `DATABASE_URL` |
+| `user create NAME` | Adds a person who can sign in | `DATABASE_URL`, a password on standard input |
+| `user disable NAME` | Stops a sign-in and ends the sessions of that user | `DATABASE_URL` |
+| `user reset-password NAME` | Replaces a password and ends the sessions of that user | `DATABASE_URL`, a password on standard input |
+| `migrate-legacy WORKBOOK` | Previews a legacy workbook, or registers it with `--apply --user NAME` | `DATABASE_URL`, the workbook |
+| `parity-report WORKBOOK` | Prints legacy and corrected monthly totals | The workbook only |
+
+`DATABASE_URL` has no default. `serve`, `worker`, `user`, and `migrate-legacy` do not run on a database that is not at head. `migrate-legacy` also takes `--cutoff YYYY-MM-DD`, `--member LABEL=NAME`, and `--dry-run`. A workbook is mounted into the container, read-only.
+
+A password is one line of 12 to 200 characters that is not the username. Only the newline at its end is removed. On a terminal the command prompts and does not show what is typed. An argument is never read as a password.
+
+```bash
+docker run --rm -i --read-only --cap-drop ALL -e DATABASE_URL IMAGE user create ada < password.txt
+docker run --rm -it -e DATABASE_URL IMAGE user reset-password ada
+```
+
+`user disable` refuses the last active user. No command enables a user again.
+
+### Exit codes
+
+| Code | Meaning | Commands |
+|---|---|---|
+| 0 | Done | All |
+| 1 | Unexpected failure. For `worker --check`: the loop is not alive | All |
+| 2 | Bad usage. For `migrate-legacy` and `parity-report` also a workbook that cannot be read | All |
+| 3 | A setting is missing or invalid, or `serve` refuses the configuration | All that need a setting |
+| 4 | A named thing is missing or refused: a user, a password, a label of a workbook, or no user for `serve` | `serve`, `user`, `migrate-legacy` |
+| 5 | The database is unavailable, another `db upgrade` kept the lock for 60 seconds, or a signal stopped the upgrade | All that need the database |
+| 6 | Migrations are pending | `serve`, `worker`, `db check`, `user`, `migrate-legacy` |
+
+### Worker
+
+One worker runs for one database. It touches a file in `/tmp` after each round, and while a job runs for at most 15 minutes. `worker --check` exits 0 when that file is younger than 90 seconds. On SIGTERM it claims nothing more and gives the current job 20 seconds, so allow a stop grace period of 30 seconds. The image health check is the one of `serve`, so a worker container replaces it:
+
+```yaml
+worker:
+  command: ["worker"]
+  read_only: true
+  tmpfs: [/tmp]
+  stop_grace_period: 30s
+  healthcheck:
+    test: ["CMD", "moneta", "worker", "--check"]
+    interval: 30s
+    timeout: 10s
+    start_period: 60s
+    retries: 3
+```
 
 ## Backup and restore
 
@@ -45,7 +103,7 @@ Restore the dump into an empty PostgreSQL 18 database:
 pg_restore --no-owner --clean --if-exists --exit-on-error -d moneta moneta.dump
 ```
 
-`moneta parity-report` reads a workbook and does not read this database. The published image command is `serve` and does not run that report. Restoring a dump does not register a line.
+`parity-report` reads a workbook and does not read this database. After a restore, `db check` says whether `db upgrade` is needed. Restoring a dump does not register a line.
 
 ## What is stored
 
