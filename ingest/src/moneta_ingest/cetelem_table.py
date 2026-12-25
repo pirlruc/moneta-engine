@@ -6,7 +6,7 @@ neither, or both, is refused.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
@@ -22,12 +22,11 @@ DATE = re.compile(r"\d{2}/\d{2}/\d{4}")
 AMOUNT = re.compile(r"\d{1,3}(?:\.\d{3})*,\d{2}")
 _DAY = "%d/%m/%Y"
 _HEADER = frozenset({"data", "valor", "movimento", "cashback", "cambio"})
-_OPENING = "saldo em divida (fecho extrato anterior)"
+_OPENING = "valor em divida fecho extrato anterior"
 _RATE = re.compile(r"\d{1,8},\d{1,6}")
 _CURRENCY = re.compile(r"(?:EUR/)?([A-Z]{3})(?:/EUR)?")
 # Offsets in points from the header words that open each column.
 _DATE_WIDTH = 25
-_SECOND_DATE = 65
 _SLACK = 5
 _CASHBACK_WIDTH = 50
 _AMOUNT_WIDTH = 34
@@ -57,7 +56,8 @@ class _Columns:
 class _Cells:
     """The words of one row, by column."""
 
-    dates: tuple[str, ...]
+    booked: str
+    valued: str
     description: str
     cashback: str
     foreign: tuple[str, ...]
@@ -75,9 +75,10 @@ def read_table(lines: list[TextLine]) -> Table:
         ParseError: The header or the opening row is missing, or a row cannot be read.
     """
     rows = _rows(lines)
-    if not rows or _OPENING not in fold_label(rows[0][0].text()):
+    first = _cells(*rows[0]) if rows else None
+    if first is None or fold_label(first.description) != _OPENING:
         raise ParseError("layout_unrecognized", column="opening")
-    opening = _amount(_cells(*rows[0]).balance, 0, "opening")
+    opening = _amount(first.balance, 0, "opening")
     debt = opening
     parsed: list[ParsedLine] = []
     for number, (line, columns) in enumerate(rows[1:], start=1):
@@ -145,14 +146,14 @@ def _cells(line: TextLine, columns: _Columns) -> _Cells:
         The words of each column.
     """
     words = [word for word in sorted(line.words, key=lambda item: item.x0) if word.text != "€"]
-    dates = _leading_dates(words, columns)
-    rest = words[len(dates) :]
+    valued, rest = _value_date(words[1:])
     cashback = columns.cashback - _SLACK
     foreign = columns.cashback + _CASHBACK_WIDTH
     amount = columns.amount - _SLACK
     balance = columns.amount + _AMOUNT_WIDTH
     return _Cells(
-        dates=dates,
+        booked=words[0].text,
+        valued=valued,
         description=_joined(rest, 0, cashback),
         cashback=_joined(rest, cashback, foreign),
         foreign=tuple(word.text for word in rest if foreign <= word.x0 < amount),
@@ -161,12 +162,17 @@ def _cells(line: TextLine, columns: _Columns) -> _Cells:
     )
 
 
-def _leading_dates(words: list[Glyph], columns: _Columns) -> tuple[str, ...]:
-    """Return the date of the row, and the value date when it is printed too."""
-    second = words[1:2]
-    if second and second[0].x0 < columns.date + _SECOND_DATE and DATE.fullmatch(second[0].text):
-        return words[0].text, second[0].text
-    return (words[0].text,)
+def _value_date(words: list[Glyph]) -> tuple[str, list[Glyph]]:
+    """Take the value date off the front. The description often touches it.
+
+    Returns:
+        The date, or an empty string when there is none, and the words after it.
+    """
+    found = DATE.match(words[0].text) if words else None
+    if found is None:
+        return "", words
+    rest = replace(words[0], text=words[0].text[found.end() :])
+    return found.group(), [rest, *words[1:]] if rest.text else words[1:]
 
 
 def _joined(words: list[Glyph], start: float, end: float) -> str:
@@ -194,8 +200,8 @@ def _movement(cells: _Cells, debt: int, row: int) -> tuple[ParsedLine, int]:
     original, currency, rate = _foreign(cells.foreign, -1 if grows else 1)
     line = ParsedLine(
         row_no=row,
-        booking_date=_day(cells.dates[0], row, "booking_date"),
-        value_date=_day(cells.dates[-1], row, "value_date"),
+        booking_date=_day(cells.booked, row, "booking_date"),
+        value_date=_day(cells.valued, row, "value_date"),
         description=cells.description,
         amount_minor=signed,
         currency="EUR",

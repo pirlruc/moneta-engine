@@ -13,7 +13,7 @@ from moneta_ingest.days import parse_day
 from moneta_ingest.errors import ParseError
 from moneta_ingest.folding import fold_label
 from moneta_ingest.pdf_lines import TextLine, group_lines
-from moneta_ingest.pdf_words import read_document
+from moneta_ingest.pdf_words import Glyph, read_document
 from moneta_ingest.registry import register
 from moneta_ingest.sniff import FileKind
 
@@ -22,9 +22,11 @@ _STATEMENT = ("data emissao extrato",)
 _PERIOD = ("periodo extrato atual",)
 _PAYMENT = ("data de pagamento", "valor total a pagar")
 _DEBT = ("limite", "saldo disponivel", "saldo em divida")
-_CASHBACK = ("modalidade de pagamento",)
-# The printed cashback total begins about here, on the line under its label.
+# The cashback total has no label of its own in the text. It is the amount that begins about
+# here, up to two lines under the last heading of the payment mode.
+_CASHBACK = "modalidade de pagamento"
 _CASHBACK_X = (157, 217)
+_CASHBACK_UNDER = 2
 
 
 def install() -> None:
@@ -100,7 +102,7 @@ def _checked_cashback(lines: list[TextLine], table: Table) -> int:
     Raises:
         ParseError: They differ.
     """
-    printed = _cashback_total(_below(lines, _CASHBACK, "cashback_total"))
+    printed = _cashback_total(_under_payment_mode(lines))
     if printed != sum(line.cashback_minor or 0 for line in table.lines):
         raise ParseError("bad_amount", column="cashback_total")
     return printed
@@ -172,7 +174,23 @@ def _last_amount(line: TextLine, column: str) -> int:
     return parse_minor(found[-1], decimal=",", thousands=".")
 
 
-def _cashback_total(line: TextLine) -> int:
+def _under_payment_mode(lines: list[TextLine]) -> list[Glyph]:
+    """Collect the words under the last heading of the payment mode.
+
+    Returns:
+        The words of the lines that may hold the cashback total.
+
+    Raises:
+        ParseError: There is no such heading.
+    """
+    found = [index for index, line in enumerate(lines) if _CASHBACK in fold_label(line.text())]
+    if not found:
+        raise ParseError("layout_unrecognized", column="cashback_total")
+    start = found[-1] + 1
+    return [word for line in lines[start : start + _CASHBACK_UNDER] for word in line.words]
+
+
+def _cashback_total(words: list[Glyph]) -> int:
     """Read the printed cashback total.
 
     Returns:
@@ -182,7 +200,7 @@ def _cashback_total(line: TextLine) -> int:
         ParseError: There is no amount and no dash where the total stands.
     """
     low, high = _CASHBACK_X
-    for word in line.words:
+    for word in words:
         if low <= word.x0 <= high:
             if word.text == "-":
                 return 0

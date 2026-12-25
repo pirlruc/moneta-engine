@@ -16,6 +16,7 @@ def test_the_fixture_keeps_the_traps_of_the_layout() -> None:
     assert not any(word.startswith(("-", "+")) and len(word) > 1 for word in words)
     assert words.count("07/01/2024") == 2
     assert "PADARIAFICTICIA" in words and "-" in words
+    assert "06/01/2024LOJA" in words and "05/01/2024Valor" in words
     assert document.pages == 2
 
 
@@ -34,8 +35,8 @@ def test_the_balance_gives_each_amount_its_sign() -> None:
     assert statement.account_hint is None
 
 
-def test_descriptions_and_dates_are_read_with_or_without_a_second_date() -> None:
-    """The second date is the value date, and is no part of the description."""
+def test_the_value_date_is_split_from_the_description() -> None:
+    """They touch in most rows, and stand apart in some."""
     lines = parse_cetelem_pdf(sample_statement()).lines
     assert [line.description for line in lines[:2]] == ["LOJA INVENTADA UM", "PADARIAFICTICIA"]
     assert lines[1].booking_date == lines[1].value_date == date(2024, 1, 7)

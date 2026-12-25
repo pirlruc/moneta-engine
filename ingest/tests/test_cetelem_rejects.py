@@ -17,12 +17,11 @@ from moneta_ingest.synthetic_pdf import (
 
 _ANCHORS = [
     ("Cashback", "header", None),
-    ("Saldo em dívida (fecho extrato anterior)", "opening", None),
+    ("05/01/2024Valor em dívida fecho extrato anterior", "opening", None),
     ("Período extrato atual", "period", None),
     ("Data emissão extrato", "statement_date", None),
     ("Data de pagamento", "due_date", None),
     ("Limite de crédito", "new_balance", None),
-    ("Modalidade de pagamento: total", "cashback_total", None),
 ]
 
 
@@ -48,6 +47,13 @@ def test_each_anchor_is_required(text: str, column: str, row: None) -> None:
     """A file without one of them is not read in part."""
     error = _parse(statement_replacing({text: "outro"}))
     assert (error.code, error.column, error.row) == ("layout_unrecognized", column, row)
+
+
+def test_the_payment_mode_heading_is_required_for_the_cashback_total() -> None:
+    """The total has no label of its own, so its place depends on that heading."""
+    headings = ("Modalidade de pagamento", "Modalidade de pagamento: total")
+    error = _parse(statement_replacing(dict.fromkeys(headings, "outro")))
+    assert (error.code, error.column) == ("layout_unrecognized", "cashback_total")
 
 
 @pytest.mark.parametrize(
@@ -82,7 +88,8 @@ def test_a_cashback_total_that_differs_from_the_rows_is_refused() -> None:
         ("05/02/2024", "99/02/2024", "bad_date", "statement_date"),
         ("1.234,56", "-1.234,56", "bad_amount", "amount"),
         ("37,04", "nope", "bad_amount", "cashback"),
-        ("LOJA INVENTADA UM", "€", "layout_unrecognized", "description"),
+        ("06/01/2024LOJA INVENTADA UM", "06/01/2024", "layout_unrecognized", "description"),
+        ("06/01/2024LOJA INVENTADA UM", "LOJA INVENTADA UM", "bad_date", "value_date"),
         ("20/02/2024", "em breve", "layout_unrecognized", "due_date"),
     ],
 )
