@@ -1,10 +1,11 @@
 """The edge classes on their own: the cases a test client cannot send."""
 
-import json
+from collections.abc import Callable
+from functools import partial
 
 import anyio
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -12,6 +13,7 @@ from moneta.logging import log
 from moneta.middleware import BodyLimit, SecurityHeaders, Unhandled
 
 _MEGABYTE = 1024 * 1024
+_LINE = TypeAdapter(dict[str, str])
 
 
 class _Read(BaseModel):
@@ -157,24 +159,23 @@ def test_a_client_that_left_is_not_logged(capsys: pytest.CaptureFixture[str]) ->
 def test_an_error_outside_a_route_names_no_path(capsys: pytest.CaptureFixture[str]) -> None:
     """With no matched route, the log has the type only."""
     assert _statuses(_run(Unhandled(_broken), [], "/private")) == [500]
-    line = json.loads(capsys.readouterr().err)
+    line = _LINE.validate_json(capsys.readouterr().err)
     assert line == {"event": "unhandled_error", "type": "KeyError", "route": "unmatched"}
 
 
-@pytest.mark.parametrize("wrap", [Unhandled, BodyLimit, SecurityHeaders])
-def test_other_scopes_pass_through(wrap: type) -> None:
+@pytest.mark.parametrize("wrap", [Unhandled, BodyLimit, partial(SecurityHeaders, secure=True)])
+def test_other_scopes_pass_through(wrap: Callable[[ASGIApp], ASGIApp]) -> None:
     """A lifespan message reaches the application untouched."""
     seen: list[str] = []
 
     async def note(scope: Scope, _receive: Receive, _send: Send) -> None:
         seen.append(_Read.model_validate(scope).type)
 
-    app = wrap(note, secure=True) if wrap is SecurityHeaders else wrap(note)
-    _run(app, [], kind="lifespan")
+    _run(wrap(note), [], kind="lifespan")
     assert seen == ["lifespan"]
 
 
 def test_a_field_that_is_not_listed_stays_out(capsys: pytest.CaptureFixture[str]) -> None:
     """The log takes named fields only."""
     log("event", type="T", message="SECRET")
-    assert json.loads(capsys.readouterr().err) == {"event": "event", "type": "T"}
+    assert _LINE.validate_json(capsys.readouterr().err) == {"event": "event", "type": "T"}
