@@ -10,6 +10,7 @@ from moneta.ledger.bodies import LinkBody, ManualEntry
 from moneta.ledger.outcome import Outcome
 from moneta.ledger.parts import prepared, store
 from moneta.ledger.view import detail, link_view
+from moneta.locks import lock_txns
 from moneta.models import Account, AuditLog, Txn, TxnLink
 from moneta_contracts.statements import ParsedLine
 from moneta_ingest.fingerprint import row_fingerprint
@@ -38,8 +39,9 @@ def add_link(db: DbSession, txn_id: UUID, body: LinkBody, user_id: UUID, now: da
     Returns:
         The link, or a refusal.
     """
-    left = db.get(Txn, txn_id)
-    right = db.get(Txn, body.to_txn_id)
+    locked = lock_txns(db, [txn_id, body.to_txn_id])
+    left = locked.get(txn_id)
+    right = locked.get(body.to_txn_id)
     if left is None or right is None:
         return Outcome(404, "not_found", {})
     if left.id == right.id:
@@ -72,6 +74,8 @@ def remove_link(
     """
     link = db.get(TxnLink, link_id)
     if link is None or txn_id not in {link.from_txn_id, link.to_txn_id}:
+        return Outcome(404, "not_found", {})
+    if len(lock_txns(db, [link.from_txn_id, link.to_txn_id])) < 2:
         return Outcome(404, "not_found", {})
     _touch(db, link.from_txn_id, now)
     _touch(db, link.to_txn_id, now)
