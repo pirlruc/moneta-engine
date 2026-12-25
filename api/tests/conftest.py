@@ -9,7 +9,7 @@ import pytest
 from hypothesis import settings
 from sqlalchemy import create_engine, make_url, text
 
-pytest_plugins = ["auth_support"]
+pytest_plugins = ["auth_support", "edge_support"]
 
 settings.register_profile("ci", derandomize=True, deadline=None, max_examples=200)
 settings.load_profile("ci")

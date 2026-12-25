@@ -5,6 +5,7 @@ import resource
 import time
 import zlib
 from multiprocessing.connection import Connection
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -36,6 +37,21 @@ def test_in_process_output_probes(capsys: pytest.CaptureFixture[str]) -> None:
         probe_calls.probe_zlib(b"merchant-note")
     assert probe_calls.probe_chatty(b"merchant-note").parser == "probe"
     assert "merchant-note" in capsys.readouterr().err
+
+
+def test_in_process_gate(tmp_path: Path) -> None:
+    """A released probe returns at once and leaves its signal."""
+    os.mkfifo(tmp_path / "started")
+    os.mkfifo(tmp_path / "release")
+    started = os.open(tmp_path / "started", os.O_RDWR)
+    release = os.open(tmp_path / "release", os.O_RDWR)
+    try:
+        os.write(release, b"r")
+        assert probe_calls.probe_gated(str(tmp_path).encode()).parser == "probe"
+        assert os.read(started, 8) == b"s"
+    finally:
+        os.close(started)
+        os.close(release)
 
 
 def test_in_process_half_message(monkeypatch: pytest.MonkeyPatch) -> None:

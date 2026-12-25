@@ -2,12 +2,14 @@
 
 import logging
 import os
+import select
 import signal
 import sys
 import time
 import zlib
 from datetime import date
 from multiprocessing.connection import Connection
+from pathlib import Path
 
 from moneta_contracts.statements import ParsedLine, ParsedStatement
 from moneta_ingest.errors import ParseError
@@ -100,3 +102,22 @@ def probe_half_message(parser: Parser, data: bytes, sender: Connection) -> None:
     _ = parser, data
     os.write(sender.fileno(), b'ok\n{"parser": "pro')
     os.kill(os.getpid(), signal.SIGKILL)
+
+
+def probe_gated(data: bytes) -> ParsedStatement:
+    """Signal that a parse started, then wait until the test allows it to finish.
+
+    The last line of the bytes names a folder with two named pipes. The probe writes one byte
+    to `started`, and returns once `release` holds a byte, or after five seconds.
+
+    Returns:
+        The synthetic statement.
+    """
+    folder = Path(data.decode().splitlines()[-1].lstrip(";"))
+    started = os.open(folder / "started", os.O_WRONLY)
+    os.write(started, b"s")
+    os.close(started)
+    release = os.open(folder / "release", os.O_RDONLY | os.O_NONBLOCK)
+    select.select([release], [], [], 5)
+    os.close(release)
+    return probe_statement(data)
