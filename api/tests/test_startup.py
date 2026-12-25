@@ -19,6 +19,7 @@ def _settings(
 ) -> Settings:
     """Build settings with both secrets present."""
     return Settings(
+        database_url="postgresql+psycopg://unused",
         session_secret=session_secret,
         identifier_key=identifier_key,
         bootstrap=bootstrap,

@@ -10,8 +10,6 @@ from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
-from moneta.db import database_url
-
 _ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -42,14 +40,6 @@ def _config(url: str) -> Config:
     cfg = Config(str(_ROOT / "alembic.ini"))
     cfg.set_main_option("sqlalchemy.url", url)
     return cfg
-
-
-def test_database_url_defaults_without_an_override(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The helper names the local test database when nothing is configured."""
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    assert database_url().endswith("@localhost:54329/moneta")
-    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://example/moneta")
-    assert database_url() == "postgresql+psycopg://example/moneta"
 
 
 def test_upgrade_matches_the_models_and_the_sum_is_enforced() -> None:
