@@ -136,5 +136,5 @@ def _range(window: _Window) -> JSONResponse | None:
         A problem response, or None when the period is usable.
     """
     if window.start > window.end:
-        return problem(422, "invalid_body", "The body is invalid.")
+        return problem("invalid_body")
     return None

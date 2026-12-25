@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.errors import coded, finish
+from moneta.errors import finish, problem
 from moneta.http import (
     Bound,
     Clock,
@@ -147,7 +147,7 @@ def _add_scope_routes_2(app: FastAPI, settings: Settings, open_db: Opener, now: 
         if isinstance(user := require_user(request, open_db, settings, now), JSONResponse):
             return user
         if not _shares_match(body.shares):
-            return coded("share_sum")
+            return problem("share_sum")
         day = body.shares[0].valid_from
         with open_db() as db:
             scope = db.get(Scope, scope_id)
@@ -169,7 +169,7 @@ def _add_scope_routes_2(app: FastAPI, settings: Settings, open_db: Opener, now: 
                     )
                 )
             if commit(db) == "conflict":
-                return coded("conflict")
+                return problem("conflict")
         payload = {
             "shares": [
                 {
@@ -202,5 +202,5 @@ def _add_scope_routes_3(app: FastAPI, settings: Settings, open_db: Opener, now: 
             if body.label is not None:
                 row.label = label_dump(body.label)
             if commit(db) == "conflict":
-                return coded("conflict")
+                return problem("conflict")
             return finish(JSONResponse(_view(row)))

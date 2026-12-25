@@ -7,21 +7,12 @@ from fastapi import FastAPI, Request
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.errors import finish, problem
+from moneta.errors import finish, problem, title_of
 from moneta.http import Clock, Opener, commit, require_user
 from moneta.ledger.outcome import Outcome
 from moneta.rules.probe import prefill, test_draft, validate_draft
 from moneta.rules.probe_bodies import DraftBody, TestBody
 from moneta.settings import Settings
-
-_TITLES = {
-    "not_found": "Not found.",
-    "rule_invalid": "The rule is invalid.",
-    "invalid_regex": "The pattern is invalid.",
-    "rule_reference_invalid": "The rule names an unknown code.",
-    "invalid_body": "The body is invalid.",
-    "conflict": "That value is already in use.",
-}
 
 _Read = Callable[[DbSession], Outcome]
 
@@ -92,7 +83,7 @@ def _sent(db: DbSession, outcome: Outcome) -> Response:
         db.rollback()
         return _refused(outcome)
     if commit(db) is not None:
-        return problem(409, "conflict", _TITLES["conflict"])
+        return problem("conflict")
     return finish(JSONResponse(outcome.body, status_code=outcome.status))
 
 
@@ -105,7 +96,7 @@ def _refused(outcome: Outcome) -> JSONResponse:
     code = outcome.code or "conflict"
     payload: dict[str, object] = {"type": "about:blank", "code": code}
     payload["status"] = outcome.status
-    payload["title"] = _TITLES.get(code, "The request was refused.")
+    payload["title"] = title_of(code)
     errors = outcome.body.get("errors")
     if isinstance(errors, list):
         payload["errors"] = errors

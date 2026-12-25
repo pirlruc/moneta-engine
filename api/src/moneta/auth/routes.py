@@ -22,26 +22,6 @@ from moneta.settings import Settings
 Clock = Callable[[], datetime]
 Opener = Callable[[], DbSession]
 
-_TITLES: dict[str, tuple[int, str]] = {
-    "rate_limited": (429, "Too many sign-in attempts."),
-    "locked": (429, "This account is temporarily locked."),
-    "invalid_credentials": (401, "The username or password is wrong."),
-    "disabled": (403, "This account is disabled."),
-    "password_is_username": (422, "The password must not match the username."),
-    "unauthenticated": (401, "Sign in."),
-    "busy": (503, "Too many passwords are being checked. Try again."),
-}
-
-
-def _reject(code: str, retry_after: int | None = None) -> JSONResponse:
-    """Map a stable code to a problem response.
-
-    Returns:
-        The problem response for `code`.
-    """
-    status, title = _TITLES[code]
-    return problem(status, code, title, retry_after=retry_after)
-
 
 def _unless_busy[T](check: Callable[[], T]) -> T | Refused:
     """Run a password check, and say to come back when too many are running.
@@ -64,11 +44,11 @@ def signed_session(
     """Return the signed-in user and raw token, or a problem response."""
     token = request.cookies.get(cookie_names(settings)[0], "")
     if not token:
-        return problem(401, "unauthenticated", "Sign in.")
+        return problem("unauthenticated")
     with open_db() as db:
         found = resolve_user(db, settings, token, now())
     if found is None:
-        return problem(401, "unauthenticated", "Sign in.")
+        return problem("unauthenticated")
     user, csrf_hash = found
     refused = csrf_problem(request, settings.session_secret, csrf_hash)
     if refused is not None:
@@ -115,7 +95,7 @@ def _add_login(app: FastAPI, deps: SignInDeps) -> None:
             lambda: sign_in(deps, username=body.username, password=body.password, address=address)
         )
         if isinstance(outcome, Refused):
-            return _reject(outcome.code, outcome.retry_after)
+            return problem(outcome.code, retry_after=outcome.retry_after)
         user, token, csrf = outcome
         response = JSONResponse(user.model_dump())
         set_auth_cookies(response, deps.settings, token, csrf)
@@ -175,7 +155,7 @@ def _add_locale(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         with open_db() as db:
             updated = set_locale(db, UUID(user.id), body.locale)
         if updated is None:
-            return _reject("unauthenticated")
+            return problem("unauthenticated")
         return finish(JSONResponse(updated.model_dump()))
 
 
@@ -203,7 +183,7 @@ def _add_password(app: FastAPI, deps: SignInDeps) -> None:
             )
         )
         if refused is not None:
-            return _reject(refused.code, refused.retry_after)
+            return problem(refused.code, retry_after=refused.retry_after)
         response = Response(status_code=204)
         clear_auth_cookies(response, deps.settings)
         return finish(response)

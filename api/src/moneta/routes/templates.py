@@ -25,20 +25,6 @@ from moneta.templates.store import (
 
 _Action = Callable[[DbSession], Outcome]
 
-_TITLES = {
-    "not_found": "Not found.",
-    "conflict": "That name is already in use.",
-    "invalid_body": "The body is invalid.",
-    "invalid_cursor": "The cursor is invalid.",
-    "scope_required": "The scope is unknown.",
-    "empty": "A template needs a part.",
-    "two_remainders": "A template has at most one remainder.",
-    "mixed_shares": "Use percents or ratios, not both.",
-    "percent_sum": "Percents must cover the line when nothing is left over.",
-    "fixed_exceeds": "Fixed parts are larger than the line.",
-    "unallocated": "The parts leave an amount with no remainder.",
-}
-
 
 def add_template_routes(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register the template routes."""
@@ -152,9 +138,9 @@ def _done(db: DbSession, outcome: Outcome) -> Response:
     if outcome.code is not None:
         db.rollback()
         code = outcome.code
-        return problem(outcome.status, code, _TITLES.get(code, "The request was refused."))
+        return problem(code, about="template")
     if commit(db) is not None:
-        return problem(409, "conflict", _TITLES["conflict"])
+        return problem("conflict", about="template")
     if outcome.status == 204:
         return finish(Response(status_code=204))
     return finish(JSONResponse(outcome.body, status_code=outcome.status))

@@ -23,17 +23,6 @@ from moneta.settings import Settings
 
 _Action = Callable[[DbSession, Actor], Outcome]
 
-_TITLES = {
-    "not_found": "Not found.",
-    "invalid_body": "The body is invalid.",
-    "rule_invalid": "The rule is invalid.",
-    "preview_stale": "The preview is out of date.",
-    "attestation_mismatch": "The scope summary does not match.",
-    "precondition_required": "If-Match is required.",
-    "invalid_cursor": "The cursor is invalid.",
-    "conflict": "The preview could not be saved.",
-}
-
 
 def add_reclassify_routes(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register the reclassify preview routes."""
@@ -155,7 +144,7 @@ def _page(
     params = dict(parse_qsl(bound.request.url.query, keep_blank_values=True))
     parsed, error = parse_cursor(params.get("cursor"))
     if error is not None:
-        return problem(422, "invalid_cursor", _TITLES["invalid_cursor"])
+        return problem("invalid_cursor")
     signed = require_user(bound.request, bound.open_db, bound.settings, bound.now)
     if isinstance(signed, JSONResponse):
         return signed
@@ -188,14 +177,13 @@ def _sent(db: DbSession, outcome: Outcome) -> Response:
     """
     if outcome.code == "preview_stale":
         if commit_db(db) is not None:
-            return problem(409, "conflict", _TITLES["conflict"])
-        return problem(409, "preview_stale", _TITLES["preview_stale"])
+            return problem("conflict", about="preview")
+        return problem("preview_stale")
     if outcome.code is not None:
         db.rollback()
-        title = _TITLES.get(outcome.code, "The request failed.")
-        return problem(outcome.status, outcome.code, title)
+        return problem(outcome.code, about="preview")
     if commit_db(db) is not None:
-        return problem(409, "conflict", _TITLES["conflict"])
+        return problem("conflict", about="preview")
     response = JSONResponse(outcome.body, status_code=outcome.status)
     match = outcome.body.get("result_hash")
     if isinstance(match, str):

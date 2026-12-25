@@ -14,7 +14,7 @@ from starlette.responses import JSONResponse
 
 from moneta.auth.payloads import UserView
 from moneta.auth.routes import signed_session
-from moneta.errors import coded, finish
+from moneta.errors import finish, problem
 from moneta.settings import Settings
 from moneta_contracts.labels import LocalizedLabel
 
@@ -163,7 +163,7 @@ def missing() -> JSONResponse:
     Returns:
         A 404 problem response.
     """
-    return coded("not_found")
+    return problem("not_found")
 
 
 def load_page[RowT: _Keyed](
@@ -183,7 +183,7 @@ def load_page[RowT: _Keyed](
         return user
     parsed, error = parse_cursor(cursor)
     if error is not None:
-        return coded("invalid_cursor")
+        return problem("invalid_cursor")
     bounded = min(max(limit, 1), 200)
     with bound.open_db() as db:
         rows = query(db, parsed, bounded)
@@ -207,7 +207,7 @@ def created[RowT](
     if note is not None:
         note()
     if commit(db) is not None:
-        return coded("conflict")
+        return problem("conflict")
     return finish(JSONResponse(view(row), status_code=201))
 
 
@@ -225,5 +225,5 @@ def saved[RowT](
     if note is not None:
         note()
     if commit(db) is not None:
-        return coded("conflict")
+        return problem("conflict")
     return finish(JSONResponse(view(row)))

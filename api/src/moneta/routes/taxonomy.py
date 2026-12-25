@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.errors import coded, problem
+from moneta.errors import problem
 from moneta.http import (
     Bound,
     Clock,
@@ -206,7 +206,7 @@ def _apply_category(
     """
     budget = row.budget_class if body.budget_class is None else body.budget_class.value
     if not _budget_ok(row.kind, budget):
-        return problem(422, "invalid_body", "The body is invalid.")
+        return problem("invalid_body")
     if body.label is not None:
         row.label = label_dump(body.label)
     row.budget_class = budget
@@ -356,7 +356,7 @@ def __add_subcategories_2(app: FastAPI, settings: Settings, open_db: Opener, now
         if isinstance(user := require_user(request, open_db, settings, now), JSONResponse):
             return user
         if subcategory_id == body.into_id:
-            return coded("merge_self")
+            return problem("merge_self")
         with open_db() as db:
             actor = Actor(UUID(user.id), now())
             merged = _merge(db, subcategory_id, body.into_id, actor)
@@ -381,7 +381,7 @@ def _merge(
     if source is None or target is None:
         return missing()
     if source.category_id != target.category_id:
-        return coded("same_category")
+        return problem("same_category")
     db.execute(
         update(Allocation)
         .where(Allocation.subcategory_id == source_id)

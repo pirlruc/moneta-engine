@@ -74,9 +74,9 @@ def _ready(open_db: Opener, settings: Settings, now: Clock) -> Callable[[Request
                 db.execute(text("select 1"))
                 current = _at_head(db)
         except SQLAlchemyError:
-            return problem(503, "database_unavailable", "The database is unavailable.")
+            return problem("database_unavailable")
         if not current:
-            return problem(503, "migrations_pending", "Migrations are not at head.")
+            return problem("migrations_pending")
         return finish(JSONResponse({"status": "ready"}))
 
     return ready
@@ -167,6 +167,6 @@ def create_app(
         Returns:
             A problem response.
         """
-        return problem(422, "invalid_body", "The body is invalid.")
+        return problem("invalid_body")
 
     return app

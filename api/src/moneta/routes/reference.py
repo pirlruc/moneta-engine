@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.errors import coded, finish
+from moneta.errors import finish, problem
 from moneta.http import (
     Bound,
     Clock,
@@ -280,7 +280,7 @@ def __add_aliases_3(app: FastAPI, settings: Settings, open_db: Opener, now: Cloc
             db.delete(row)
             queue_recompute(db, now())
             if commit(db) == "conflict":
-                return coded("conflict")
+                return problem("conflict")
         return finish(Response(status_code=204))
 
 

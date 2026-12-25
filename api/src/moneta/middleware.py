@@ -131,7 +131,7 @@ class _Boundary:
         route = getattr(self.scope.get("route"), "path", "unmatched")
         log("unhandled_error", type=type(error).__name__, route=route)
         if not self.started:
-            answer = problem(500, "internal_error", "The request failed.")
+            answer = problem("internal_error")
             await answer(self.scope, self.receive, self.outer)
         return True
 
@@ -188,7 +188,7 @@ class _Counted:
     async def refuse(self) -> None:
         """Send the 413 and close the connection: the rest of the body is not read."""
         self.refused = True
-        answer = problem(413, "body_too_large", "The body is too large.")
+        answer = problem("body_too_large")
         answer.headers["connection"] = "close"
         await answer(self.scope, self.inner, self.outer)
 
