@@ -1,16 +1,16 @@
 """Recompute derived merchant keys after an alias change. Source text stays put."""
 
 from collections.abc import Collection, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.queue import enqueue
-from moneta.jobs.refresh import queue_batches
+from moneta.jobs.refresh import open_batches, queue_batches
 from moneta.locks import lock_batches
-from moneta.models import ImportBatch, ImportRow, Txn
+from moneta.models import ImportRow, Txn
 from moneta.pipeline.aliases import stored_aliases
 from moneta.rules.document import ruleset_version
 from moneta.rules.facts import staged_of
@@ -27,7 +27,7 @@ def queue_recompute(db: DbSession, when: datetime) -> None:
     enqueue(db, _KIND, payload, when)
 
 
-def recompute(db: DbSession) -> int:
+def recompute(db: DbSession, when: datetime) -> int:
     """Apply the current aliases to every stored merchant key, registered or waiting.
 
     A waiting row needs a new proposal when its key changes, so its batch is queued again.
@@ -37,7 +37,7 @@ def recompute(db: DbSession) -> int:
         How many keys changed. Descriptions are not written.
     """
     aliases = stored_aliases(db)
-    batches = lock_batches(db, db.scalars(_open_batches()).all())
+    batches = lock_batches(db, open_batches(db))
     changed = 0
     for txn in db.scalars(select(Txn)):
         key = _key(txn.description_norm, txn.txn_type, txn.amount_minor, aliases)
@@ -45,19 +45,15 @@ def recompute(db: DbSession) -> int:
             continue
         txn.merchant_key = key
         changed += 1
-    return changed + _waiting(db, batches, aliases)
+    return changed + _waiting(db, batches, aliases, when)
 
 
-def _open_batches() -> Select[UUID]:
-    """Select the batches that still have rows to decide.
-
-    Returns:
-        The query of their ids.
-    """
-    return select(ImportBatch.id).where(ImportBatch.status == "open")
-
-
-def _waiting(db: DbSession, batches: Collection[UUID], aliases: Sequence[Alias]) -> int:
+def _waiting(
+    db: DbSession,
+    batches: Collection[UUID],
+    aliases: Sequence[Alias],
+    when: datetime,
+) -> int:
     """Rewrite the keys of pending rows and queue their refresh.
 
     Returns:
@@ -73,7 +69,7 @@ def _waiting(db: DbSession, batches: Collection[UUID], aliases: Sequence[Alias])
         row.parsed = {**row.parsed, "merchant_key": key}
         touched.add(row.batch_id)
         changed += 1
-    queue_batches(db, sorted(touched), datetime.now(UTC))
+    queue_batches(db, sorted(touched), when)
     return changed
 
 

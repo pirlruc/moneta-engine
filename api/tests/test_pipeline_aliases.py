@@ -1,17 +1,18 @@
 """Merchant aliases and the ruleset version reach an import."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from import_support import _household
 from json_support import nested
 from ledger_support import call
 from moneta.jobs.merchants import recompute
-from moneta.models import ImportRow, Setting
+from moneta.models import ImportRow, Job, Setting
 from moneta.rules import sources
 from moneta_classify.rule_eval import SourceRule
 from pipeline_support import (
@@ -21,8 +22,10 @@ from pipeline_support import (
     session,
     staged,
 )
+from worker_support import wipe_jobs
 
 _START = date(2024, 3, 1)
+_WHEN = datetime(2031, 1, 1, tzinfo=UTC)
 
 
 def test_an_alias_names_the_merchant(account: tuple[TestClient, str]) -> None:
@@ -36,9 +39,13 @@ def test_an_alias_names_the_merchant(account: tuple[TestClient, str]) -> None:
             assert nested(row["parsed"])["merchant_key"] == _key(known)
             later: dict[str, object] = {"pattern": f"{shop}*", "canonical": renamed, "priority": 5}
             second = post(client, "/api/v1/merchant-aliases", later)
+            wipe_jobs()
             with session() as db:
-                recompute(db)
+                recompute(db, _WHEN)
+                queued = select(Job.run_after).where(Job.kind == "reclassify_staging")
+                assert _WHEN in db.scalars(queued).all()
                 db.commit()
+                wipe_jobs()
                 found = db.get_one(ImportRow, UUID(str(row["id"])))
                 assert found.parsed["merchant_key"] == _key(renamed)
             call(client, "DELETE", f"/api/v1/merchant-aliases/{second['id']}")

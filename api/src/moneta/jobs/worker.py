@@ -186,7 +186,7 @@ def _diagnostic(db: DbSession, job: Job, now: datetime) -> bool:
         run_suggest(db, now)
         return True
     if job.kind == "recompute_merchant_keys":
-        recompute(db)
+        recompute(db, now)
         return True
     return False
 
