@@ -28,7 +28,7 @@ def add_explain_routes(app: FastAPI, settings: Settings, open_db: Opener, now: C
             outcome = explain_txn(db, txn_id)
             if outcome.code is not None:
                 db.rollback()
-                return problem(outcome.status, outcome.code, "Not found.")
+                return problem(outcome.code)
             if commit(db) is not None:
-                return problem(409, "conflict", "That value is already in use.")
+                return problem("conflict")
             return finish(JSONResponse(outcome.body))

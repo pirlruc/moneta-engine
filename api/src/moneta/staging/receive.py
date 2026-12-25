@@ -116,7 +116,7 @@ async def _fields(form: FormData) -> tuple[UUID, str, bytes] | JSONResponse:
         return _invalid()
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
-        return problem(413, "body_too_large", "The body is too large.")
+        return problem("body_too_large")
     return account_id, _name(file.filename or ""), data
 
 
@@ -126,7 +126,7 @@ def _invalid() -> JSONResponse:
     Returns:
         The 422 problem.
     """
-    return problem(422, "invalid_body", "The upload is invalid.")
+    return problem("invalid_body", about="upload")
 
 
 def _name(raw: str) -> str:

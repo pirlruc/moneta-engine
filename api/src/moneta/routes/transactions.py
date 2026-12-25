@@ -22,19 +22,6 @@ from moneta.settings import Settings
 
 _Action = Callable[[DbSession, UUID], Outcome]
 
-_TITLES = {
-    "not_found": "Not found.",
-    "conflict": "That value is already in use.",
-    "allocation_sum_mismatch": "The parts do not add up to the line.",
-    "sign": "A part has the wrong sign.",
-    "empty": "A line needs a part.",
-    "scope_required": "The account needs a default scope.",
-    "cash_account_required": "A cash account is required.",
-    "invalid_body": "The body is invalid.",
-    "invalid_cursor": "The cursor is invalid.",
-    "attestation_mismatch": "The scope summary does not match.",
-}
-
 
 def _dates(
     start: Annotated[date | None, Query(alias="from")] = None,
@@ -150,7 +137,7 @@ def _add_read(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> 
         if refused is not None:
             return refused
         if page.error is not None:
-            return problem(422, page.error, _TITLES[page.error])
+            return problem(page.error)
         chosen = TxnQuery(page.dates, page.words, ids, flags)
         bounded = min(max(page.limit, 1), 200)
         with open_db() as db:
@@ -170,7 +157,7 @@ def _add_read(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> 
             return refused
         document = _load(open_db, txn_id)
         if document is None:
-            return problem(404, "not_found", _TITLES["not_found"])
+            return problem("not_found")
         return finish(JSONResponse(document))
 
 
@@ -310,7 +297,7 @@ def _problem(outcome: Outcome) -> JSONResponse:
         The problem response.
     """
     code = outcome.code or "invalid_body"
-    return problem(outcome.status, code, _TITLES.get(code, "The request was refused."))
+    return problem(code)
 
 
 def _saved(outcome: Outcome, refused: str | None) -> Response:
@@ -320,9 +307,9 @@ def _saved(outcome: Outcome, refused: str | None) -> Response:
         The response.
     """
     if refused == "allocation_sum_mismatch":
-        return problem(422, refused, _TITLES[refused])
+        return problem(refused)
     if refused is not None:
-        return problem(409, "conflict", _TITLES["conflict"])
+        return problem("conflict")
     if outcome.status == 204:
         return finish(Response(status_code=204))
     return finish(JSONResponse(outcome.body, status_code=outcome.status))

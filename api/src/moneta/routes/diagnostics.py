@@ -27,16 +27,6 @@ from moneta.settings import Settings
 _Change = Callable[[DbSession, Actor], Outcome]
 _Page = Callable[[DbSession, Actor, UUID | None, int, dict[str, str]], Outcome]
 
-_TITLES = {
-    "not_found": "Not found.",
-    "conflict": "That suggestion is not open.",
-    "rule_invalid": "The document is invalid.",
-    "invalid_regex": "The pattern is invalid.",
-    "rule_reference_invalid": "The document names an unknown code.",
-    "invalid_cursor": "The cursor is invalid.",
-    "invalid_body": "The body is invalid.",
-}
-
 
 class DismissBody(BaseModel):
     """Close a suggestion, or hide it until a date."""
@@ -242,7 +232,7 @@ def _page(bound: Bound, action: _Page) -> Response:
     cursor = params.get("cursor")
     parsed, error = parse_cursor(cursor)
     if error is not None:
-        return problem(422, "invalid_cursor", _TITLES["invalid_cursor"])
+        return problem("invalid_cursor")
     person = require_user(bound.request, bound.open_db, bound.settings, bound.now)
     if isinstance(person, JSONResponse):
         return person
@@ -276,10 +266,10 @@ def _sent(db: DbSession, outcome: Outcome) -> Response:
     code = outcome.code
     if code is not None:
         db.rollback()
-        return problem(outcome.status, code, _TITLES.get(code, "The request failed."))
+        return problem(code, about="suggestion")
     failed = commit_db(db)
     if failed is not None:
-        return problem(409, "conflict", _TITLES["conflict"])
+        return problem("conflict", about="suggestion")
     return finish(JSONResponse(outcome.body, status_code=outcome.status))
 
 
