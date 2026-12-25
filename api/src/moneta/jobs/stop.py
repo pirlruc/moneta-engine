@@ -1,12 +1,12 @@
 """How the worker stops. This module loads nothing heavy, so it can be installed first."""
 
+import os
+import select
 import signal
-import time
+import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
 from types import FrameType
-
-_STEP = 0.1
 
 
 class Interrupted(KeyboardInterrupt):
@@ -18,17 +18,27 @@ class Interrupted(KeyboardInterrupt):
 
 
 class Stop:
-    """Whether a stop was asked for."""
+    """Whether a stop was asked for.
+
+    A request writes to a pipe that nothing reads, so it ends the current wait and every later
+    one at once. A signal handler can make the request, because writing takes no lock.
+    """
 
     def __init__(self) -> None:
-        """Start without a request."""
         self.requested = False
+        self._reader, self._writer = os.pipe()
+        weakref.finalize(self, os.close, self._reader)
+        weakref.finalize(self, os.close, self._writer)
+
+    def request(self) -> None:
+        """Ask for the stop."""
+        if not self.requested:
+            self.requested = True
+            os.write(self._writer, b"stop")
 
     def wait(self, seconds: float) -> None:
-        """Sleep for this long, or until a stop is asked for."""
-        end = time.monotonic() + seconds
-        while not self.requested and time.monotonic() < end:
-            time.sleep(_STEP)
+        """Wait for this long, or until a stop is asked for."""
+        select.select([self._reader], [], [], seconds)
 
 
 @contextmanager
@@ -48,7 +58,7 @@ def listening(stop: Stop, grace: float) -> Iterator[None]:
     def ask(_number: int, _frame: FrameType | None) -> None:
         """Record the request and start the grace period once."""
         if not stop.requested:
-            stop.requested = True
+            stop.request()
             signal.setitimer(signal.ITIMER_REAL, grace)
 
     before = {number: signal.signal(number, ask) for number in (signal.SIGTERM, signal.SIGINT)}

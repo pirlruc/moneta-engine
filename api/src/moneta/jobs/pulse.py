@@ -12,13 +12,12 @@ _LOG = logging.getLogger(__name__)
 
 
 class Pulse:
-    """Call `beat` at a fixed interval, for a limited time, inside a `with` block.
+    """Call `beat` every `every` seconds inside a `with` block, for at most `limit` seconds.
 
     The limit means that a job which hangs stops renewing its claim.
     """
 
     def __init__(self, beat: Callable[[], None], every: float, limit: float) -> None:
-        """Keep the call, the interval in seconds, and the limit in seconds."""
         self._beat = beat
         self._every = every
         self._limit = limit
@@ -43,6 +42,11 @@ class Pulse:
         """Stop the thread and wait for its last call."""
         self._done.set()
         self._thread.join()
+
+    def ended(self, wait: float) -> bool:
+        """Return whether the thread ends within `wait` seconds."""
+        self._thread.join(wait)
+        return not self._thread.is_alive()
 
     def _run(self) -> None:
         """Beat until the block ends or the limit passes. A lost beat is logged."""

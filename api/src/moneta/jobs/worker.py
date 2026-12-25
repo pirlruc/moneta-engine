@@ -51,7 +51,6 @@ class _Trap:
     """Keep what a job raised, so that the failure can be recorded. A stop passes through."""
 
     def __init__(self) -> None:
-        """Start with nothing caught."""
         self.error: Exception | None = None
 
     def __enter__(self) -> "_Trap":

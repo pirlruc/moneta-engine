@@ -110,12 +110,10 @@ def test_a_hung_job_stops_renewing() -> None:
 
     with Pulse(broken, 0.001, 30):
         assert failed.wait(10)
-    with Pulse(broken, 0.001, 0):
-        time.sleep(0.02)
-    assert len(calls) >= 2
     count = len(calls)
-    with Pulse(broken, 0.001, 0):
-        time.sleep(0.02)
+    with Pulse(broken, 0.001, 0) as expired:
+        assert expired.ended(10)
+    assert count >= 2
     assert len(calls) == count
 
 
