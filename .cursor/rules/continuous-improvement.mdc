@@ -1,6 +1,7 @@
 ---
 description: Keep docs/continuous-improvement.md aligned with the repo and Copilot Automations
-alwaysApply: true
+globs: "docs/continuous-improvement.md,docs/issues-schema.md,AGENTS.md,.cursor/rules/**,.cursor/agents/**,.cursor/skills/**,scripts/**,templates/**,.github/workflows/**"
+alwaysApply: false
 ---
 
 # Continuous-improvement prompt maintenance

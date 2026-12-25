@@ -10,7 +10,7 @@ When you add or edit Kotlin, prove the org Kotlin guardrails still hold before f
 Read floors from `docs/guardrails/kotlin/profile.thresholds.yml`. Do not bake numbers here.
 
 Run the repo local parity script when it exists. Otherwise run the Gradle tasks the
-caller template names: lint, unit tests, and Kover. A `@Suppress` in a build script
+caller template names: lint, unit tests, and Kover. A Kotlin suppress annotation in a build script
 is a suppression and needs the same record as a source suppression.
 
 Policy and deviations: [guardrails-compliance.mdc](guardrails-compliance.mdc).
