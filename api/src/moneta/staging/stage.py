@@ -16,6 +16,7 @@ from moneta.rules.document import ruleset_version
 from moneta.rules.sources import compile_active
 from moneta.staging.decide import RowFate, fates
 from moneta.staging.locks import lock_batches
+from moneta.staging.provenance import explanation_of
 from moneta_classify.link_model import FxTrace, LineKey, LinkLine
 from moneta_classify.pipeline import classify_batch
 from moneta_classify.pipeline_types import (
@@ -75,14 +76,10 @@ def stage_file(
     db.add(batch)
     db.flush()
     for index, fate in enumerate(chosen):
-        row = _row(
-            batch.id,
-            lines[index],
-            norms[index],
-            _carried(db, proposed[index], lines[index], norms[index]),
-            fate,
-        )
+        document = _carried(db, _document(proposed[index]), lines[index], norms[index])
+        row = _row(batch.id, lines[index], norms[index], document, fate)
         row.proposal_ruleset_version = version
+        row.explanation = explanation_of(proposed[index], document["source"])
         db.add(row)
     db.flush()
     return StagedBatch(
@@ -151,11 +148,11 @@ def _proposals(
     lines: list[ParsedLine],
     norms: list[NormalizedLine],
     rules: CompiledRuleset,
-) -> list[dict[str, object]]:
+) -> list[PipelineProposal]:
     """Propose a label for every line. Nothing is registered.
 
     Returns:
-        The proposal documents, in file order.
+        The proposals with their explanations, in file order.
     """
     built = tuple(
         _pipe(index, line, norm, account_id, scope)
@@ -170,8 +167,8 @@ def _proposals(
         LinkContext((), frozenset({"CARD TESTE"}), {}),
         _THRESHOLD,
     )
-    found = {item.line_id: item for item in classify_batch(data)}
-    return [_document(found[str(index)]) for index in range(len(lines))]
+    found = {item.line_id: item for item in classify_batch(data, explain=True)}
+    return [found[str(index)] for index in range(len(lines))]
 
 
 def _pipe(
@@ -346,6 +343,9 @@ def _parsed(line: ParsedLine, norm: NormalizedLine) -> dict[str, object]:
         "amount_minor": line.amount_minor,
         "currency": line.currency,
         "balance_after_minor": line.balance_after_minor,
+        "original_amount_minor": line.original_amount_minor,
+        "original_currency": line.original_currency,
+        "fx_rate": None if line.fx_rate is None else str(line.fx_rate),
     }
 
 

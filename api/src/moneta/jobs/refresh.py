@@ -15,6 +15,7 @@ from moneta.rules.document import ruleset_version
 from moneta.rules.facts import staged_of
 from moneta.rules.sources import compile_active
 from moneta.staging.locks import lock_batches
+from moneta.staging.provenance import explanation_of
 from moneta.staging.stage import proposal_digest, scope_code
 from moneta_classify.link_model import FxTrace, LineKey, LinkLine
 from moneta_classify.pipeline import classify_batch
@@ -145,7 +146,7 @@ def _score(db: DbSession, lines: tuple[PipelineLine, ...]) -> dict[str, Pipeline
         LinkContext((), frozenset({"CARD TESTE"}), {}),
         _THRESHOLD,
     )
-    return {item.line_id: item for item in classify_batch(data)}
+    return {item.line_id: item for item in classify_batch(data, explain=True)}
 
 
 def _store(
@@ -182,6 +183,7 @@ def _store(
         "default_scope": default_scope,
         "possible_duplicate_of": None,
     }
+    row.explanation = explanation_of(proposal, source)
     row.proposal_hash = proposal_digest(allocations)
     row.proposal_ruleset_version = version
     row.confidence = confidence

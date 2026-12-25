@@ -96,7 +96,7 @@ def _register(db: DbSession, rows: list[ImportRow], actor: _Actor) -> Verdict:
             return txn_id
         written.append(str(txn_id))
     batch_ids = {row.batch_id for row in rows}
-    close_batches(db, batch_ids)
+    close_batches(db, batch_ids, actor.now)
     after_confirm(db, actor.now, len(written), batch_ids)
     return Verdict(200, None, {"status": "confirmed", "txn_ids": written})
 

@@ -54,7 +54,7 @@ def skip_rows(db: DbSession, body: SkipBody, user_id: UUID, now: datetime) -> Ve
         row.skip_reason = body.reason
         row.decided_by = user_id
         row.decided_at = now
-    close_batches(db, {row.batch_id for row in rows})
+    close_batches(db, {row.batch_id for row in rows}, now)
     return Verdict(200, None, {"status": "skipped", "count": len(rows)})
 
 
@@ -76,6 +76,7 @@ def reopen_row(db: DbSession, row_id: UUID) -> Verdict:
     batch = db.get(ImportBatch, row.batch_id)
     if batch is not None and batch.status == "done":
         batch.status = "open"
+        batch.done_at = None
     return Verdict(200, None, row_view(row))
 
 
