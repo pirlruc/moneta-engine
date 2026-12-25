@@ -2,7 +2,7 @@
 
 from starlette.requests import Request
 
-from moneta.auth.gate import client_ip, refuse_large
+from moneta.auth.gate import client_ip
 
 
 def _request(
@@ -42,12 +42,3 @@ def test_a_missing_client_is_unknown() -> None:
     """A request without an address does not raise."""
     request = _request([], client=None)
     assert client_ip(request, trusted_proxy=False) == "unknown"
-
-
-def test_a_body_over_one_megabyte_is_refused() -> None:
-    """The gate reads Content-Length and does not parse the body."""
-    request = _request([(b"content-length", b"1000001")], client=("127.0.0.1", 9))
-    refused = refuse_large(request)
-    assert refused is not None
-    assert refused.status_code == 413
-    assert refuse_large(_request([], client=("127.0.0.1", 9))) is None

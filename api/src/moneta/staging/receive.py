@@ -1,40 +1,4 @@
-"""Read an upload without keeping more than the size cap."""
-
-from starlette.requests import Request
-from starlette.responses import JSONResponse
-
-from moneta.errors import problem
-
-_MARGIN = 65_536
-
-
-def over_cap(request: Request, cap: int) -> JSONResponse | None:
-    """Refuse a declared body that is already over the cap.
-
-    Returns:
-        A 413 response, or None when the declared length is acceptable.
-    """
-    raw = request.headers.get("content-length")
-    if raw is not None and raw.isdigit() and int(raw) > cap + _MARGIN:
-        return problem(413, "body_too_large", "The body is too large.")
-    return None
-
-
-async def limited_body(request: Request, cap: int) -> bytes | JSONResponse:
-    """Read the body, stopping once it passes the cap.
-
-    Returns:
-        The bytes, or a 413 response.
-    """
-    refused = over_cap(request, cap)
-    if refused is not None:
-        return refused
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > cap + _MARGIN:
-            return problem(413, "body_too_large", "The body is too large.")
-        body.extend(chunk)
-    return bytes(body)
+"""Read an upload form. The body limit middleware has already bounded its size."""
 
 
 def form_fields(content_type: str, body: bytes) -> dict[str, tuple[str, bytes]] | None:

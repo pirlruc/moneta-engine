@@ -435,7 +435,7 @@ milestones:
               - APP-AUTH-002
               - PY-CONC-003
           - id: ME-008-T3
-            status: open
+            status: done
             title: Limit bodies, set headers, and answer 500 without details
             instructions:
               files:

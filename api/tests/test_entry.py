@@ -17,7 +17,7 @@ def test_serve_binds_the_configured_host() -> None:
     """The server uses the settings host and the image port."""
     seen: dict[str, object] = {}
 
-    def launch(app: object, host: str, port: int) -> None:
+    def launch(app: object, host: str, port: int, **_options: object) -> None:
         seen["app"] = app
         seen["host"] = host
         seen["port"] = port
@@ -27,6 +27,19 @@ def test_serve_binds_the_configured_host() -> None:
     assert seen["host"] == "127.0.0.1"
     assert seen["port"] == 8080
     assert seen["app"] is not None
+
+
+def test_serve_leaves_the_address_and_the_log_to_the_application() -> None:
+    """No rewriting of the client address, no server name, and no log of query strings."""
+    seen: dict[str, object] = {}
+
+    def launch(_app: object, **options: object) -> None:
+        seen.update(options)
+
+    run_server(Settings(bind_host="127.0.0.1"), launch)
+    assert seen["proxy_headers"] is False
+    assert seen["access_log"] is False
+    assert seen["server_header"] is False
 
 
 def test_serve_reads_settings(monkeypatch: MonkeyPatch) -> None:

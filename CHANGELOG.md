@@ -9,16 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A NUL character in a text field returned 500. It returns 422 `invalid_body`.
 - Every upload to the published image failed with 500. The parser process runs the entry script again, and that started a second server.
 - A statement whose parsed result is larger than 64 KiB, about 300 lines, was reported as a timeout.
 
 ### Changed
 
+- A request body over 1 MiB is refused with 413, also when it declares no length. An imported rule file may be 4 MiB and a statement 10 MiB.
+- The service no longer serves `/docs`, `/redoc`, or `/openapi.json`. The committed `openapi.json` describes the API.
+- uvicorn writes no access log, because a search puts statement text in the query string. It no longer rewrites the client address from forwarded headers.
 - A statement of more than 10 000 lines is refused with `too_large`.
 - The image is built from Wolfi packages. It has no shell and no package manager, and the application files are read-only for the runtime user.
 
 ### Security
 
+- Every response has a content security policy, a referrer policy, a resource policy, and, with secure cookies, `Strict-Transport-Security`.
+- An unexpected error answers 500 `internal_error`. The log has its type and the route, never its message. Database errors leave out their parameters.
 - A text cell of the CSV export that a spreadsheet would run as a formula starts with an apostrophe. Amounts and dates are unchanged.
 - The parser process writes nothing to the log, so a library message cannot quote the file. It also writes no core dump.
 - The image scan needs no waiver. The packages behind eleven expired waivers are gone.

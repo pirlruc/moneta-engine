@@ -13,7 +13,7 @@ from moneta.http import Clock, Opener, commit, require_user
 from moneta.jobs.refresh import refresh_batch
 from moneta.models import Account
 from moneta.settings import Settings
-from moneta.staging.receive import form_fields, limited_body
+from moneta.staging.receive import form_fields
 from moneta.staging.stage import StagedBatch, Upload, existing_batch, revert_batch, stage_file
 from moneta_contracts.api import Problem
 from moneta_contracts.errors import FieldError
@@ -51,9 +51,7 @@ def _add_upload(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         """
         if isinstance(user := require_user(request, open_db, settings, now), JSONResponse):
             return user
-        body = await limited_body(request, _CAP)
-        if isinstance(body, JSONResponse):
-            return body
+        body = await request.body()
         return _stored(open_db, UUID(user.id), body, request.headers.get("content-type", ""), now)
 
 
