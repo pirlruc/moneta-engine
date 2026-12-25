@@ -44,6 +44,10 @@ Binding outside the loopback requires `MONETA_TRUSTED_PROXIES` and secure cookie
 - With no list, the address of the connection is used, so every client behind a proxy shares one.
 - `MONETA_TRUSTED_PROXY` was removed. The engine does not start while it is set.
 
+### Sign-in limits
+
+An address gets five attempts a minute. Five wrong passwords for one name from one address lock that pair for one minute, and each further one doubles the lock, up to 60 minutes. A refused attempt answers 429 with `Retry-After`. The counters are in memory, are forgotten 24 hours after the last failure, and are cleared by a restart. The log gets `signin_failures_high`, with a count and no name, when an hour holds 100 failures.
+
 ## Backup and restore
 
 The ledger state is the Postgres database. The recovery point is 24 hours and the recovery time is 1 hour. The homelab backup unit runs `pg_dump -Fc --no-owner` as the database user and stores that custom-format dump with restic. It does not copy the Postgres data directory.

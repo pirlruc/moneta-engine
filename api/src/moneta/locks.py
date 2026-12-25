@@ -8,6 +8,9 @@
 6. `model_run`.
 
 A transaction may skip a step. It never goes back to an earlier one.
+
+Sign-in locks are apart: `app_user`, then its `session` rows. No transaction holds one of
+these together with one of the above.
 """
 
 from uuid import UUID

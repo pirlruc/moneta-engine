@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two uploads at the same time could leave the same line pending twice, or answer 500 for two copies of one file.
 - A file name with accented letters or a semicolon was stored damaged.
 - A NUL character in a text field returned 500. It returns 422 `invalid_body`.
+- A sign-out while another request of the same session ran could answer 500.
 - Every upload to the published image failed with 500. The parser process runs the entry script again, and that started a second server.
 - A statement whose parsed result is larger than 64 KiB, about 300 lines, was reported as a timeout.
 
@@ -22,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A file is parsed off the event loop, so other requests are answered meanwhile. One process takes four uploads and runs two parsers. Beyond that the answer is 503 `busy` with `Retry-After`.
 - A parser process that cannot start answers 503 `parser_unavailable`.
 - A file that was already imported is answered with 409 before it is parsed.
+- A sign-in lock applies to one name from one address, so failures from elsewhere do not lock the owner out. Unknown names lock too. A failure is forgotten after 24 hours, and a 429 carries `Retry-After`.
+- At most two passwords are hashed at once. When eight requests already hash or wait, sign-in and password change answer 503 `busy`.
+- A session records when it was last used at most once in five minutes.
 - A request body over 1 MiB is refused with 413, also when it declares no length. An imported rule file may be 4 MiB and a statement 10 MiB.
 - The service no longer serves `/docs`, `/redoc`, or `/openapi.json`. The committed `openapi.json` describes the API.
 - uvicorn writes no access log, because a search puts statement text in the query string. It no longer rewrites the client address from forwarded headers.
@@ -43,6 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - A forwarded client address counts only from a listed proxy, read from the right. Before, a client behind the proxy setting could name any address.
+- An unknown and a known name get the same sign-in answers in the same order. Before, only a known name could be locked, which told a stranger that it existed.
+- A wrong current password counts against the sign-in limits, so a stolen session cannot guess the password without limit.
+- A password change and the end of every session are one transaction, and a sign-in that overlaps it leaves no session.
+- A stored password hash with old parameters is replaced at sign-in.
 - Every response has a content security policy, a referrer policy, a resource policy, and, with secure cookies, `Strict-Transport-Security`.
 - An unexpected error answers 500 `internal_error`. The log has its type and the route, never its message. Database errors leave out their parameters.
 - A text cell of the CSV export that a spreadsheet would run as a formula starts with an apostrophe. Amounts and dates are unchanged.

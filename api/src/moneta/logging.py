@@ -7,10 +7,10 @@ cannot reach the log by accident.
 import json
 import sys
 
-_FIELDS = frozenset({"type", "route"})
+_FIELDS = frozenset({"count", "type", "route"})
 
 
-def log(event: str, **fields: str) -> None:
+def log(event: str, **fields: str | int) -> None:
     """Write one event. Fields outside the allow-list are dropped."""
     record = {name: value for name, value in fields.items() if name in _FIELDS}
     sys.stderr.write(json.dumps({"event": event, **record}) + "\n")

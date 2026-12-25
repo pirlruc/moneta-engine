@@ -11,7 +11,9 @@ from sqlalchemy.orm import Session
 
 from auth_support import PHRASE, Clock, database_url, settings_for, sign_in
 from moneta.app import create_app
-from moneta.auth.service import change_password, set_locale, utc_now
+from moneta.auth.service import set_locale, utc_now
+from moneta.auth.signin import Refused, SignInDeps, change_password
+from moneta.auth.throttle import LoginThrottle
 from moneta.auth.tokens import SESSION_COOKIE
 from moneta.models import AppUser
 
@@ -79,10 +81,14 @@ def test_ready_reports_pending_and_unavailable(
 def test_a_missing_user_cannot_be_updated() -> None:
     """A deleted user is not a successful password or locale change."""
     engine = create_engine(database_url())
+    missing = uuid4()
     with Session(engine) as db:
-        missing = uuid4()
         assert set_locale(db, missing, "en") is None
-        assert change_password(db, missing, PHRASE, "a-different-secret") == "invalid_credentials"
+    deps = SignInDeps(
+        settings_for(database_url()), LoginThrottle(utc_now), utc_now, lambda: Session(engine)
+    )
+    refused = change_password(deps, missing, current=PHRASE, new="a-different-secret", address="a")
+    assert refused == Refused("invalid_credentials")
     engine.dispose()
     assert utc_now().tzinfo is not None
 

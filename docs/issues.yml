@@ -423,12 +423,14 @@ milestones:
             guardrail_refs:
               - APP-HTTP-007
           - id: ME-008-T2
-            status: open
+            status: done
             title: Bound the login limiter and treat unknown users alike
             instructions:
               files:
                 - api/src/moneta/auth/throttle.py
                 - api/src/moneta/auth/service.py
+                - api/src/moneta/auth/signin.py
+                - api/src/moneta/auth/passwords.py
             verification:
               - sh scripts/check-ci-local.sh
             guardrail_refs:

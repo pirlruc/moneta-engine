@@ -17,7 +17,7 @@ Snapshot for the next agent. The backlog is [`docs/issues.yml`](issues.yml), and
 | --- | --- |
 | ME-001 to ME-006 | Released in 0.1.0. ME-006 (size deviation) ended with ME-007 |
 | ME-007, ME-OPS-001, PYDEVOPS-001 | Pins, workflows, and the Wolfi image: on `main` after the foundation pull request |
-| ME-008 | Open. HTTP edge, sign-in, and uploads. Done: the parser sandbox and uploads (T4), the HTTP edge (T3), the CSV export (T5), and the client address (T1). Open: T2 |
+| ME-008 | Open. HTTP edge, sign-in, and uploads. Done: the parser sandbox and uploads (T4), the HTTP edge (T3), the CSV export (T5), the client address (T1), and the sign-in limiter (T2) |
 | ME-009 | Open. The 0.1.0 image runs only `serve`: it cannot migrate, create a user, or start the worker |
 | ME-010 | Open. An import uses only rules. History, model, links, and templates are not called |
 | ME-011 | Open. Success responses have no schema, and lists are ordered by a random id |
@@ -84,7 +84,9 @@ ME-008, then ME-009, ME-010, and ME-011. Release 0.2.0 after them, because the w
 
 - Cookies are `__Host-moneta_session` (HttpOnly) and `__Host-moneta_csrf` (readable), or `moneta_session` and `moneta_csrf` with `MONETA_COOKIE_SECURE=false`. Mutating routes other than login require `X-CSRF-Token`.
 - Startup refuses a secret under 32 bytes, an empty household unless `MONETA_BOOTSTRAP=true`, or a non-loopback bind without `MONETA_TRUSTED_PROXIES` and secure cookies.
-- Five bad passwords lock the account for one minute, doubling up to 60. Five login attempts per minute per IP. A restart clears both counters.
+- Five login attempts per minute per address. Five wrong passwords lock the pair of name and address for one minute, doubling up to 60. The name is the database's `lower()`. A restart clears the counters.
+- `auth/signin.py` holds both password checks. `begin()` counts an attempt before the hash runs; every path then calls `fail`, `succeed`, or `cancel`, or leaves it counted. No session is open during a hash.
+- Deleting expired sessions belongs to the worker (`jobs/sessions.py` on `feature-worker-lease`). The API does not do it.
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
