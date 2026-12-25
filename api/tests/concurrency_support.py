@@ -9,15 +9,13 @@ import time
 from collections.abc import Callable
 from uuid import UUID
 
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import Integer, create_engine, func, select, text
 from sqlalchemy.orm import Session as DbSession
 
 from auth_support import database_url
 from moneta.models import AppUser, ImportRow
 
-_WAITING = text(
-    "SELECT count(*) FROM pg_stat_activity WHERE pid = :pid AND wait_event_type = 'Lock'"
-)
+_WAITING = text("SELECT 1 FROM pg_stat_activity WHERE pid = :pid AND wait_event_type = 'Lock'")
 _DEADLINE = 10.0
 
 
@@ -56,7 +54,7 @@ class Rival:
         """Act on a new connection. The process number is published first."""
         try:
             with DbSession(self._engine) as db:
-                self._pid = int(db.scalar(select(func.pg_backend_pid())) or 0)
+                self._pid = int(db.scalar(select(func.pg_backend_pid(type_=Integer))) or 0)
                 self._ready.set()
                 self.result = action(db)
                 db.commit()
@@ -72,7 +70,8 @@ class Rival:
         watcher = create_engine(database_url(), isolation_level="AUTOCOMMIT")
         with watcher.connect() as connection:
             while self._thread.is_alive() and not self.blocked:
-                self.blocked = bool(connection.scalar(_WAITING, {"pid": self._pid}))
+                found = connection.execute(_WAITING, {"pid": self._pid}).first()
+                self.blocked = found is not None
                 assert time.monotonic() < limit, "the second connection neither waited nor ended"
         watcher.dispose()
 

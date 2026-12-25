@@ -1,6 +1,5 @@
 """Joint and member reports add confirmed lines and count pending ones."""
 
-import json
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
@@ -8,6 +7,7 @@ from sqlalchemy import delete, select
 
 from auth_support import csrf, database
 from import_support import _CSV, _household, _object, _upload, drop_lines
+from json_support import document, documents, nested
 from ledger_support import cash_body
 from moneta.models import Account, Scope, Txn
 
@@ -273,10 +273,7 @@ def _pending(text: str) -> tuple[int, int]:
     Returns:
         The count and the signed total.
     """
-    body = json.loads(text)
-    assert isinstance(body, dict)
-    pending = body.get("pending")
-    assert isinstance(pending, dict)
+    pending = nested(document(text).get("pending"))
     count = pending.get("count")
     amount = pending.get("total_minor")
     assert isinstance(count, int)
@@ -302,8 +299,4 @@ def _rows(text: str) -> tuple[dict[str, object], ...]:
     Returns:
         The periods.
     """
-    body = json.loads(text)
-    assert isinstance(body, dict)
-    raw = body.get("periods")
-    assert isinstance(raw, list)
-    return tuple(item for item in raw if isinstance(item, dict))
+    return tuple(documents(document(text).get("periods")))

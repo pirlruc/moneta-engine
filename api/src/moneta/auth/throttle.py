@@ -47,7 +47,7 @@ class LoginThrottle:
         self._failures[key] = count
         if count < _LOCK_AFTER:
             return None
-        minutes = min(_CAP_MINUTES, 2 ** (count - _LOCK_AFTER))
+        minutes = min(_CAP_MINUTES, 1 << (count - _LOCK_AFTER))
         until = self._now() + timedelta(minutes=minutes)
         self._locked_until[key] = until
         return until
