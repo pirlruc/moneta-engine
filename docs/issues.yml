@@ -655,7 +655,7 @@ milestones:
             guardrail_refs:
               - PY-TEST-002
           - id: ME-010-T8
-            status: open
+            status: done
             title: Read the statement and workbook layouts of the household
             instructions:
               files:

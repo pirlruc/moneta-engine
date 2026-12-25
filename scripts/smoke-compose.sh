@@ -89,7 +89,9 @@ request() {
 	want=$1
 	path=$2
 	shift 2
-	got="$(curl -s -o "${WORK}/body" -w '%{http_code}' "$@" "http://${ADDRESS}${path}")"
+	# The published port can open a moment after the service is healthy.
+	got="$(curl -s --retry 5 --retry-delay 1 --retry-all-errors -o "${WORK}/body" -w '%{http_code}' \
+		"$@" "http://${ADDRESS}${path}")" || fail "${path} gave no answer: curl status $?"
 	[ "${got}" = "${want}" ] || fail "${path} answered ${got}, not ${want}"
 	echo "ok ${want} ${path}"
 }

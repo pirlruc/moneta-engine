@@ -20,12 +20,13 @@ def read(source: bytes | Path) -> LegacyWorkbook:
 
     Raises:
         ParseError: The bytes are not a workbook or contain none of the tables,
-            or a present sheet cannot be read. The column is `sheet.column`.
+            or a present sheet cannot be read or gives no row. The column is
+            `sheet.column`. `survey` tells the two apart.
     """
     book = survey(source)
     if book.faults:
         first = book.faults[0]
-        raise ParseError(first.code, column=f"{first.table}.{first.column}")
+        raise ParseError("layout_unrecognized", column=f"{first.table}.{first.column}")
     return book
 
 

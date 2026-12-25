@@ -33,9 +33,10 @@ def test_a_present_sheet_without_rows_is_an_error(
     sheets: tuple[Sheet, ...], code: str, column: str
 ) -> None:
     """A known sheet never gives a silent empty result."""
+    assert survey(render(sheets)).faults[0].code == code
     with pytest.raises(ParseError) as caught:
         read(render(sheets))
-    assert caught.value.code == code
+    assert caught.value.code == "layout_unrecognized"
     assert column in str(caught.value.column)
 
 

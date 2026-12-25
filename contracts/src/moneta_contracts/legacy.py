@@ -55,11 +55,11 @@ class LegacySpendRow(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    description: Annotated[str, Field(min_length=1, max_length=500)]
+    amount_minor: Minor
     row_no: Annotated[int, Field(ge=1)]
     booking_date: date
     value_date: date
-    description: Annotated[str, Field(min_length=1, max_length=500)]
-    amount_minor: Minor
     category: Annotated[str | None, Field(max_length=80)] = None
     detail: Annotated[str | None, Field(max_length=80)] = None
     scope: Annotated[str, Field(min_length=1, max_length=80)] = "Conjunta"
