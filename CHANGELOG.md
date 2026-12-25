@@ -7,12 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Every upload to the published image failed with 500. The parser process runs the entry script again, and that started a second server.
+- A statement whose parsed result is larger than 64 KiB, about 300 lines, was reported as a timeout.
+
 ### Changed
 
+- A statement of more than 10 000 lines is refused with `too_large`.
 - The image is built from Wolfi packages. It has no shell and no package manager, and the application files are read-only for the runtime user.
 
 ### Security
 
+- A text cell of the CSV export that a spreadsheet would run as a formula starts with an apostrophe. Amounts and dates are unchanged.
+- The parser process writes nothing to the log, so a library message cannot quote the file. It also writes no core dump.
 - The image scan needs no waiver. The packages behind eleven expired waivers are gone.
 - `pillow` and `pypdfium2` are no longer installed. The engine did not use them.
 
