@@ -30,8 +30,10 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
   -e MONETA_BIND_HOST=0.0.0.0 \
   -e MONETA_TRUSTED_PROXIES=172.20.0.5 \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/pirlruc/moneta-engine@sha256:9ff48d8593f625529d4b85654b9049ba280490adc9b1ac9236efc56b85b95f73
+  IMAGE
 ```
+
+`IMAGE` is the digest of the release to run. These settings are those of the next release: the 0.1.0 image runs only `serve` and does not read `MONETA_TRUSTED_PROXIES`.
 
 `MONETA_SESSION_SECRET` and `MONETA_IDENTIFIER_KEY` are at least 32 bytes and are not stored in the image. The command is `serve`, the default. It does not register a line.
 
