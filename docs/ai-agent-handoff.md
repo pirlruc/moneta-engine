@@ -68,6 +68,11 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 - A note, allocation, bulk label, or link edit must set `updated_at`. The column default runs on insert only. Manual entry is cash only and is already confirmed. An imported line is still registered only through confirm. A scope move on a registered line is refused unless the attestation matches the resulting scopes. Template part kinds are `Literal` values so the API can publish the union.
 - `moneta_ingest.probe_calls` exists so a test parser can be unpickled in the child. Call those functions in-process as well: the child runs outside the coverage process. The quality job typechecks and documents the tests.
 
+- Alembic runs each revision in its own transaction, and `env.py` takes a connection from `config.attributes["connection"]`, which must not be in a transaction. An index on a table with rows is built in an `autocommit_block` after a `DROP INDEX CONCURRENTLY IF EXISTS`, so a stopped run can run again. A second runner must not wait in `pg_advisory_lock`: `CREATE INDEX CONCURRENTLY` waits for its snapshot.
+- `alembic check` reports a false difference for an index on a JSON expression, so the inbox sorts on `import_row.value_date`. Staging fills it, and the upgrade backfills it. It is nullable, because 0.1.0 does not write it.
+- `uq_model_run_active` allows one active run. Flush the cleared flag before another run becomes active: one flush writes rows in id order.
+- `import_batch` can hold several batches of one file hash when all but one are reverted. `existing_batch` still returns any of them.
+
 ## Suggested next work
 
 ME-008, then ME-009, ME-010, and ME-011. Release 0.2.0 after them, because the web client pins the published contract.
@@ -80,4 +85,4 @@ ME-008, then ME-009, ME-010, and ME-011. Release 0.2.0 after them, because the w
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
-*Last updated: 2026-12-25 (pins, shared workflows, Wolfi image).*
+*Last updated: 2026-12-25 (two-phase classify batch, pipeline schema).*
