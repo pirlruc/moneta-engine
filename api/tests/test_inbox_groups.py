@@ -35,7 +35,7 @@ class Pair:
             body["members"] = members
         return _send(self.client, f"/api/v1/staging/rows/{self.first['id']}:confirm", body)
 
-    def skip(self, row_ids: list[object]) -> tuple[int, dict[str, object]]:
+    def set_aside(self, row_ids: list[object]) -> tuple[int, dict[str, object]]:
         """Skip these lines.
 
         Returns:
@@ -91,9 +91,9 @@ def test_a_row_outside_the_group_is_a_conflict(account: tuple[TestClient, str]) 
 def test_skipping_one_member_is_refused(account: tuple[TestClient, str]) -> None:
     """A group is not left half decided."""
     with _pair(account) as pair:
-        status, body = pair.skip([pair.first["id"]])
+        status, body = pair.set_aside([pair.first["id"]])
         assert (status, body["code"]) == (422, "group_incomplete")
-        status, body = pair.skip([pair.first["id"], pair.second["id"]])
+        status, body = pair.set_aside([pair.first["id"], pair.second["id"]])
         assert status == 200, body
 
 

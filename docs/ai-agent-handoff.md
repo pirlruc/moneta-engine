@@ -72,7 +72,7 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 - `alembic check` reports a false difference for an index on a JSON expression, so the inbox sorts on `import_row.value_date`. Staging fills it, and the upgrade backfills it. It is nullable, because 0.1.0 does not write it.
 - `uq_model_run_active` allows one active run. Flush the cleared flag before another run becomes active: one flush writes rows in id order.
 - `import_batch` can hold several batches of one file hash when all but one are reverted. `existing_batch` still returns any of them.
-- Every writer of inbox state locks the `import_batch` row first. The full lock order is the docstring of `staging/locks.py`. `refresh_batch` computes without a lock and then writes only rows whose hash did not change.
+- Every writer of inbox state locks the `import_batch` row first. The full lock order is the docstring of `moneta/locks.py`. `refresh_batch` computes without a lock and then writes only rows whose hash did not change.
 - A concurrency test uses `concurrency_support.Rival`: a second connection that the test knows has finished or waits for a lock. Do not sleep.
 - A test client response is `Any` to mypy, because `starlette.testclient` names `httpx2` and only `httpx` is installed. The density gate does not count it. Parse a document with `json_support`, not `json.loads`.
 

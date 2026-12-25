@@ -10,12 +10,12 @@ from uuid import UUID
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DbSession
 
+from moneta.locks import lock_batches
 from moneta.migration.carry import carried_parts, legacy_document
 from moneta.models import Account, Allocation, ImportBatch, ImportRow, Scope, Txn, TxnLink
 from moneta.rules.document import ruleset_version
 from moneta.rules.sources import compile_active
 from moneta.staging.decide import RowFate, fates
-from moneta.staging.locks import lock_batches
 from moneta.staging.provenance import explanation_of
 from moneta_classify.link_model import FxTrace, LineKey, LinkLine
 from moneta_classify.pipeline import classify_batch
@@ -66,10 +66,11 @@ def stage_file(
     Returns:
         The batch counts.
     """
-    scope = scope_code(db, account)
     lines = upload.statement.lines
     norms = normalize_lines(str(account.id), lines)
-    proposed = _proposals(str(account.id), scope, lines, norms, compile_active(db))
+    proposed = _proposals(
+        str(account.id), scope_code(db, account), lines, norms, compile_active(db)
+    )
     version = ruleset_version(db)
     chosen = fates(db, account.id, lines, norms)
     batch = _batch(account, user_id, upload, chosen, now)

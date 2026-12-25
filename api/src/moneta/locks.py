@@ -1,21 +1,20 @@
-"""Row locks of the inbox writers, and the order every writer takes locks in.
+"""Row locks, and the one order in which a transaction may take them.
 
-A writer that needs more than one of these takes them in this order, and never goes back to an
-earlier one:
+1. `account`, `FOR NO KEY UPDATE`: an upload holds it while it compares a file and stages it.
+2. `import_batch`, by id.
+3. `txn`, by id.
+4. `setting`, by key.
+5. `job`, by dedupe key.
+6. `model_run`.
 
-1. `account`
-2. `import_batch`, by id
-3. `txn`, by id
-4. `setting`, by key
-5. `job`, by dedupe key
-6. `model_run`
+A transaction may skip a step. It never goes back to an earlier one.
 
 The `import_batch` row owns the inbox rows of the batch, its confirmation groups, and its
 status. The `txn` row owns a registered line. A writer of inbox state locks the batch first and
 reads the rows after it, so a row it decides on cannot change before it commits. The job worker
 claims its own job row before anything else and skips a claimed one, so that claim cannot wait.
 
-`account` and `import_batch` are locked with `FOR NO KEY UPDATE`, which lets an insert that only
+A batch is locked with `FOR NO KEY UPDATE`, like an account, which lets an insert that only
 refers to the row go on.
 """
 
@@ -25,7 +24,20 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from moneta.models import ImportBatch, ImportRow
+from moneta.models import Account, ImportBatch, ImportRow
+
+
+def lock_account(db: DbSession, account_id: UUID) -> Account | None:
+    """Lock one account until the transaction ends.
+
+    The lock is `FOR NO KEY UPDATE`: two uploads wait for each other, and a row that only
+    refers to the account can still be inserted.
+
+    Returns:
+        The account, or None when there is none.
+    """
+    stmt = select(Account).where(Account.id == account_id).with_for_update(key_share=True)
+    return db.scalars(stmt).first()
 
 
 def lock_batches(db: DbSession, batch_ids: Collection[UUID]) -> dict[UUID, ImportBatch]:

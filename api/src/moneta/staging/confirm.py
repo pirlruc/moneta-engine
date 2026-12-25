@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.schedule import after_confirm
+from moneta.locks import lock_rows
 from moneta.migration.apply import claim
 from moneta.models import (
     ImportRow,
@@ -28,7 +29,6 @@ from moneta.staging.ledger import (
     _txn,
     close_batches,
 )
-from moneta.staging.locks import lock_rows
 from moneta.staging.stage import proposal_digest
 from moneta_contracts.api import (
     AllocationDraft,
@@ -151,13 +151,24 @@ def _selected(db: DbSession, body: BulkConfirm) -> list[ImportRow] | Verdict:
     locked = lock_rows(db, [item.row_id for item in body.items])
     found: list[ImportRow] = []
     for item in body.items:
-        row = locked.get(item.row_id)
-        if row is None or row.status != "pending":
-            return _plain(409, "conflict")
-        if row.proposal_hash is None or item.proposal_hash != row.proposal_hash.hex():
-            return _changed(row)
+        row = _shown(locked.get(item.row_id), item)
+        if isinstance(row, Verdict):
+            return row
         found.append(row)
     return _complete(db, found)
+
+
+def _shown(row: ImportRow | None, item: ConfirmItem) -> ImportRow | Verdict:
+    """Check that a selected row still awaits the decision on what the person saw.
+
+    Returns:
+        The row, or a refusal.
+    """
+    if row is None or row.status != "pending":
+        return _plain(409, "conflict")
+    if row.proposal_hash is None or item.proposal_hash != row.proposal_hash.hex():
+        return _changed(row)
+    return row
 
 
 def _complete(db: DbSession, rows: list[ImportRow]) -> list[ImportRow] | Verdict:
@@ -185,11 +196,8 @@ def _named(row: ImportRow, members: list[ImportRow], named: list[ConfirmItem]) -
         return _plain(409, "conflict")
     if set(pending) - set(ids) - {row.id}:
         return _plain(422, "group_incomplete")
-    for item in named:
-        member = pending[item.row_id]
-        if member.proposal_hash is None or item.proposal_hash != member.proposal_hash.hex():
-            return _changed(member)
-    return None
+    checked = (_shown(pending[item.row_id], item) for item in named)
+    return next((found for found in checked if isinstance(found, Verdict)), None)
 
 
 def _seen(row: ImportRow, digest: str, parts: list[AllocationDraft]) -> bool:

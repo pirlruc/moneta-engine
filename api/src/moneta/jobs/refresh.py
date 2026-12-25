@@ -9,12 +9,12 @@ from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.diagnostics import queue_lint
 from moneta.jobs.queue import enqueue
+from moneta.locks import lock_batches
 from moneta.migration.carry import carried_parts
 from moneta.models import Account, ImportBatch, ImportRow
 from moneta.rules.document import ruleset_version
 from moneta.rules.facts import staged_of
 from moneta.rules.sources import compile_active
-from moneta.staging.locks import lock_batches
 from moneta.staging.provenance import explanation_of
 from moneta.staging.stage import proposal_digest, scope_code
 from moneta_classify.link_model import FxTrace, LineKey, LinkLine
@@ -102,33 +102,38 @@ def _apply(db: DbSession, account: Account, rows: list[ImportRow]) -> int:
     Returns:
         How many rows changed. Edited rows are not in `rows`.
     """
-    if not rows:
-        return 0
-    scope = scope_code(db, account)
-    built: list[PipelineLine] = []
-    kept: list[ImportRow] = []
-    for row in rows:
-        line = _line(row, account, scope)
-        if line is None:
-            continue
-        built.append(line)
-        kept.append(row)
+    built = _lines(db, account, rows)
     if not built:
         return 0
-    seen = {row.id: row.proposal_hash for row in kept}
-    ids = [row.id for row in kept]
-    batch_id = kept[0].batch_id
+    seen = {row.id: row.proposal_hash for row, _ in built}
+    ids = [row.id for row, _ in built]
+    batch_id = built[0][0].batch_id
     version = ruleset_version(db)
-    found = _score(db, tuple(built))
+    found = _score(db, tuple(line for _, line in built))
     current = _unchanged(db, batch_id, seen)
     written = 0
-    for row_id, line in zip(ids, built, strict=True):
+    for row_id, (_, line) in zip(ids, built, strict=True):
         proposal = found.get(str(row_id))
         stored = current.get(row_id)
         if proposal is not None and stored is not None:
             _store(db, stored, proposal, version, line)
             written += 1
     return written
+
+
+def _lines(
+    db: DbSession, account: Account, rows: list[ImportRow]
+) -> list[tuple[ImportRow, PipelineLine]]:
+    """Pair each row that has a complete document with its pipeline line.
+
+    Returns:
+        The pairs, in the order of the rows.
+    """
+    if not rows:
+        return []
+    scope = scope_code(db, account)
+    pairs = ((row, _line(row, account, scope)) for row in rows)
+    return [(row, line) for row, line in pairs if line is not None]
 
 
 def _score(db: DbSession, lines: tuple[PipelineLine, ...]) -> dict[str, PipelineProposal]:

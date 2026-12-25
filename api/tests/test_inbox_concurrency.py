@@ -52,7 +52,7 @@ class Inbox:
         body = ConfirmBody.model_validate({"allocations": self.parts, "proposal_hash": self.digest})
         return confirm_one(db, self.row_id, body, self.user, _NOW)
 
-    def skip(self, db: DbSession) -> Verdict:
+    def set_aside(self, db: DbSession) -> Verdict:
         """Set the line aside.
 
         Returns:
@@ -127,7 +127,7 @@ def test_a_revert_during_a_refresh_ends_without_rows(
 def test_a_skip_waits_for_a_confirm(account: tuple[TestClient, str]) -> None:
     """A registered line is never left as a skipped row."""
     with _inbox(account) as inbox:
-        rival = _while_confirming(inbox, inbox.skip)
+        rival = _while_confirming(inbox, inbox.set_aside)
         assert rival.blocked
         assert _code(rival.join()) == "conflict"
         assert row(inbox.row_id).status == "confirmed"
@@ -150,7 +150,7 @@ def test_a_confirm_waits_for_a_skip(account: tuple[TestClient, str]) -> None:
     with _inbox(account) as inbox:
         engine = create_engine(database_url())
         with DbSession(engine) as db:
-            assert inbox.skip(db).code is None
+            assert inbox.set_aside(db).code is None
             db.flush()
             rival = Rival(inbox.confirm)
             db.commit()
