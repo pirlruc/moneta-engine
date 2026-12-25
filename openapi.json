@@ -1583,7 +1583,7 @@
     "/api/v1/imports/{batch_id}:revert": {
       "post": {
         "summary": "Revert",
-        "description": "Discard the inbox rows and this batch's registered lines.\n\nReturns:\n    The reverted batch, or a refusal.",
+        "description": "Discard the inbox rows and this batch's registered lines.\n\nReturns:\n    The reverted batch with what changed elsewhere, or a refusal.",
         "operationId": "revert_api_v1_imports__batch_id__revert_post",
         "parameters": [
           {

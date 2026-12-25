@@ -7,12 +7,11 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from moneta.locks import lock_account, lock_batches
 from moneta.migration.carry import carried_parts, legacy_document
-from moneta.models import Account, Allocation, ImportBatch, ImportRow, Scope, Txn, TxnLink
+from moneta.models import Account, ImportBatch, ImportRow, Scope
 from moneta.rules.document import ruleset_version
 from moneta.rules.sources import compile_active
 from moneta.staging.decide import RowFate, fates
@@ -91,35 +90,8 @@ def stage_file(
     )
 
 
-def revert_batch(db: DbSession, batch_id: UUID, *, force: bool, now: datetime) -> str | None:
-    """Discard the inbox rows and this batch's registered lines.
-
-    Returns:
-        `edited` when a registered line changed after confirmation, else None.
-    """
-    found = db.get(ImportBatch, batch_id)
-    if found is None:
-        return "missing"
-    lock_account(db, found.account_id)
-    batch = lock_batches(db, [batch_id])[batch_id]
-    if batch.status == "reverted":
-        return None
-    if not force and _edited(db, batch_id):
-        return "edited"
-    txn_ids = list(db.scalars(select(Txn.id).where(Txn.batch_id == batch_id)))
-    db.execute(delete(ImportRow).where(ImportRow.batch_id == batch_id))
-    if txn_ids:
-        db.execute(delete(TxnLink).where(TxnLink.from_txn_id.in_(txn_ids)))
-        db.execute(delete(TxnLink).where(TxnLink.to_txn_id.in_(txn_ids)))
-        db.execute(delete(Allocation).where(Allocation.txn_id.in_(txn_ids)))
-        db.execute(delete(Txn).where(Txn.id.in_(txn_ids)))
-    batch.status = "reverted"
-    batch.reverted_at = now
-    return None
-
-
 def existing_batch(db: DbSession, account_id: UUID, digest: bytes) -> UUID | None:
-    """Return the batch that already stored this file.
+    """Return the batch that holds this file. A reverted batch does not hold it.
 
     Returns:
         That batch, or None.
@@ -127,6 +99,7 @@ def existing_batch(db: DbSession, account_id: UUID, digest: bytes) -> UUID | Non
     stmt = select(ImportBatch.id).where(
         ImportBatch.account_id == account_id,
         ImportBatch.file_sha256 == digest,
+        ImportBatch.status != "reverted",
     )
     return db.scalars(stmt).first()
 
@@ -350,25 +323,6 @@ def _parsed(line: ParsedLine, norm: NormalizedLine) -> dict[str, object]:
         "original_currency": line.original_currency,
         "fx_rate": None if line.fx_rate is None else str(line.fx_rate),
     }
-
-
-def _edited(db: DbSession, batch_id: UUID) -> bool:
-    """Return whether a registered line of this batch changed after confirmation.
-
-    Returns:
-        True when revert must refuse.
-    """
-    stmt = (
-        select(func.count())
-        .select_from(Txn)
-        .where(
-            Txn.batch_id == batch_id,
-            Txn.updated_at > Txn.confirmed_at,
-            # Lines registered by 0.1.0 took `updated_at` from the database clock.
-            Txn.updated_at != Txn.created_at,
-        )
-    )
-    return int(db.scalar(stmt) or 0) > 0
 
 
 def _count(chosen: list[RowFate], status: str) -> int:
