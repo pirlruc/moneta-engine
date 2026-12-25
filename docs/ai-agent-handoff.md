@@ -18,7 +18,7 @@ Snapshot for the next agent. The backlog is [`docs/issues.yml`](issues.yml), and
 | ME-001 to ME-006 | Released in 0.1.0. ME-006 (size deviation) ended with ME-007 |
 | ME-007, ME-OPS-001, PYDEVOPS-001 | Pins, workflows, and the Wolfi image: on `main` after the foundation pull request |
 | ME-008 | Done. The HTTP edge, sign-in, uploads, and the CSV export |
-| ME-009 | Open. Every command is in `main` of this branch except `seed-demo`. `compose.yaml` and the smoke test (ME-009-T2) are left. The 0.1.0 image runs only `serve` |
+| ME-009 | Open. `compose.yaml`, its smoke test, and every command but `seed-demo` are in. The 0.1.0 image runs only `serve` |
 | ME-010 | Open. An import uses only rules. History, model, links, and templates are not called |
 | ME-011 | Open. One error table and the typed base are in, with sign-in, probes, members, scopes, and accounts typed. Lists are ordered by a random id |
 
@@ -84,6 +84,7 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 - `entry.py` loads each command of `moneta.commands` when it is asked for, so `worker --check` imports no model and no API. Keep heavy imports out of `entry.py`, and keep the import in `docker/moneta` inside the `__main__` guard.
 - `DatabaseSettings` is what every database command reads; `Settings` adds the HTTP ones. Neither has a default URL.
 - `db upgrade` builds the Alembic configuration in code (`moneta/schema.py`) and holds `advisory_keys.UPGRADE` on an autocommit connection. A command test makes its own database (`api/tests/command_support.py`), because `user disable` counts every user.
+- `sh scripts/smoke-compose.sh IMAGE` tests `compose.yaml`. It needs a built image. `check-ci-local.sh` always runs it; `container.yml` runs it on main, on tags, and on demand, not on pull requests. The compose file fixes the `edge` range so that the gateway can be the trusted proxy.
 - A new `time.sleep` fails the suppression gate. Wait on `Stop.wait` or on an event.
 - `uq_model_run_active` allows one active run. Flush the cleared flag before another run becomes active: one flush writes rows in id order.
 - `import_batch` can hold several batches of one file hash when all but one are reverted. `existing_batch` skips the reverted ones.

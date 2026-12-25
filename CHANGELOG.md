@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The image runs `worker`, `worker --check`, `db upgrade`, `db check`, `user create`, `user disable`, `user reset-password`, `migrate-legacy`, and `parity-report`. The README lists their exit codes. A password is read from standard input.
+- `compose.yaml` starts the database, one upgrade run, the API, and the worker. `scripts/smoke-compose.sh` runs every command against a built image.
 
 ### Fixed
 

@@ -4,7 +4,7 @@
 # `skipped: <job> (reason)`, and the run fails when a job below is neither run nor named.
 # The first marker is the jobs of ci.yml (GS-CI-008). The second is the jobs of the other workflows.
 # ci-jobs: python-quality dead-code
-# other-jobs: required openapi-diff docs policy pins scaffold-verify threshold-drift suppressions migration image-guard lint build scan publish cleanup version-preflight version supply-chain images release release-digests dependency-review codeql scorecard published-image deviation-reminder eol-watch
+# other-jobs: required openapi-diff docs policy pins scaffold-verify threshold-drift suppressions migration image-guard lint build scan compose-smoke publish cleanup version-preflight version supply-chain images release release-digests dependency-review codeql scorecard published-image deviation-reminder eol-watch
 set -eu
 
 ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
@@ -20,6 +20,7 @@ flock 9
 
 GITLEAKS_IMAGE=ghcr.io/gitleaks/gitleaks@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
 IMAGE=moneta-engine:local
+SMOKE_IMAGE=moneta-engine:smoke
 
 # The commit that the workflows pin for one repository. It has to be the only one.
 pin_of() {
@@ -146,6 +147,10 @@ image_gates() {
 	DOCKER_HOST="${daemon}" bash "${CONTAINER}/scripts/scan-image.sh" syft
 	bash "${CONTAINER}/scripts/scan-image.sh" grype
 	rm -rf "${scan}"
+	# The compose-smoke job of container.yml. It runs after the build above, so that the two
+	# builds do not run at once, and on a tag that only this step writes.
+	docker build -q -t "${SMOKE_IMAGE}" .
+	sh scripts/smoke-compose.sh "${SMOKE_IMAGE}"
 }
 
 workflow_lint() {
@@ -182,7 +187,7 @@ if [ -n "${broken}" ]; then
 fi
 
 ran python-quality dead-code openapi-diff docs policy pins scaffold-verify threshold-drift suppressions migration
-ran lint build scan version-preflight
+ran lint build scan compose-smoke version-preflight
 
 echo "==> jobs that only GitHub or a schedule can run"
 skipped required "an aggregate of GitHub job results"
