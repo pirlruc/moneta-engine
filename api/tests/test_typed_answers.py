@@ -2,11 +2,15 @@
 
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
+from pydantic import ValidationError
 
 from auth_support import PHRASE, csrf, sign_in
 from json_support import document, documents
+from moneta.http import send
+from moneta.schemas.base import StatusView
 
 _API = "/api/v1"
 
@@ -95,7 +99,9 @@ def test_scope_and_share_answers(account: tuple[TestClient, str]) -> None:
     assert made.status_code == 201
     assert row == draft | {"id": row["id"], "member_id": None}
     label = {"pt-PT": "Lar", "en": "Home"}
-    renamed = client.patch(f"{_API}/scopes/{row['id']}", json={"label": label}, headers=csrf(client))
+    renamed = client.patch(
+        f"{_API}/scopes/{row['id']}", json={"label": label}, headers=csrf(client)
+    )
     assert _body(renamed) == row | {"label": label}
     shares = [{"member_id": member["id"], "share_bp": 10000, "valid_from": "2026-01-01"}]
     put = client.put(
@@ -118,3 +124,9 @@ def test_account_answers(account: tuple[TestClient, str]) -> None:
     edited = client.patch(f"{_API}/accounts/{row['id']}", json=changed, headers=csrf(client))
     assert _body(edited) == row | {"name": "Other card"}
     assert _listed(client, f"{_API}/accounts", row["id"]) == row | {"name": "Other card"}
+
+
+def test_a_document_that_does_not_fit_is_not_sent() -> None:
+    """A route cannot send a key its model does not name."""
+    with pytest.raises(ValidationError):
+        send(StatusView, {"status": "ok", "more": "x"})

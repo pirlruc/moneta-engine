@@ -12,6 +12,7 @@ from moneta.errors import problem
 from moneta.http import (
     Bound,
     Clock,
+    Listing,
     Opener,
     created,
     label_dump,
@@ -134,8 +135,7 @@ def __add_categories_0(app: FastAPI, settings: Settings, open_db: Opener, now: C
             Bound(request, open_db, settings, now),
             cursor,
             limit,
-            _categories,
-            _category,
+            Listing(_categories, _category),
         )
 
 

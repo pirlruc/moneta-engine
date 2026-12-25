@@ -24,7 +24,11 @@ def finish[ResponseT: Response](response: ResponseT) -> ResponseT:
 
 
 class ErrorCode(StrEnum):
-    """Every `code` a problem can carry. The OpenAPI document lists them."""
+    """Every `code` a problem can carry.
+
+    The OpenAPI document publishes the list as a closed enum, so adding a code is a change the
+    breaking-change check refuses once the list is on the default branch.
+    """
 
     ALLOCATION_SUM_MISMATCH = auto()
     ALREADY_IMPORTED = auto()

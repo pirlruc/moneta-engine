@@ -20,7 +20,7 @@ Snapshot for the next agent. The backlog is [`docs/issues.yml`](issues.yml), and
 | ME-008 | Open. HTTP edge, sign-in, and uploads. Done: the parser sandbox and uploads (T4), the HTTP edge (T3), the CSV export (T5), the client address (T1), and the sign-in limiter (T2) |
 | ME-009 | Open. The 0.1.0 image runs only `serve`: it cannot migrate, create a user, or start the worker |
 | ME-010 | Open. An import uses only rules. History, model, links, and templates are not called |
-| ME-011 | Open. Success responses have no schema, and lists are ordered by a random id |
+| ME-011 | Open. One error table and the typed base are in, with sign-in, probes, members, scopes, and accounts typed. Lists are ordered by a random id |
 
 ## Commands
 
@@ -39,6 +39,9 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 
 ## Known pitfalls
 
+- Every problem code is in `moneta/errors.py`, with its status, title, and per-subject wording. `test_error_table.py` fails on a code that is raised and not listed. `problem(code, about=...)` takes no status or title.
+- `ErrorCode` is a closed enum in `openapi.json`. Once it is on the default branch, oasdiff refuses a new code (`response-property-enum-value-added`), and refuses turning the enum into a string.
+- A route declares its answer with `response_model=` and sends it with `http.send`, from `schemas/`. `test_openapi_typed.py` holds the operations still to do; remove a line when you type one. The breaking-change check passes when a schema is added. It refuses changing logout's and password's documented 200 to 204, so both are documented.
 - The image has no shell and no package manager. Its packages come from Wolfi, with pinned versions. A pin that Wolfi has removed fails the build: take the new version from `apk policy` in `wolfi-base`.
 - `pillow` and `pypdfium2` are not in the lock, on purpose. `pdfplumber` needs them only to draw a page.
 - `google-re2` has no musl wheel, so the image needs a glibc base. Keep `log_errors` off on its options: it writes the rejected pattern to stderr.

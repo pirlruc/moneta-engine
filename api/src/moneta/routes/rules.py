@@ -13,6 +13,7 @@ from moneta.errors import finish, problem, title_of
 from moneta.http import (
     Bound,
     Clock,
+    Listing,
     Opener,
     load_page,
     next_cursor,
@@ -209,7 +210,9 @@ def _add_groups(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
         Returns:
             One page, or a problem response.
         """
-        return load_page(Bound(request, open_db, settings, now), cursor, limit, page, group_view)
+        return load_page(
+            Bound(request, open_db, settings, now), cursor, limit, Listing(page, group_view)
+        )
 
     @app.post("/api/v1/rule-groups", status_code=201)
     def post_group(body: GroupBody, request: Request) -> Response:

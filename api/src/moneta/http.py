@@ -8,12 +8,13 @@ from uuid import UUID
 
 from fastapi import Request
 from psycopg import Error as PgError
+from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse
 
 from moneta.auth.payloads import UserView
-from moneta.auth.routes import signed_session
+from moneta.auth.signed import signed_session
 from moneta.errors import finish, problem
 from moneta.settings import Settings
 from moneta_contracts.labels import LocalizedLabel
@@ -36,6 +37,39 @@ class _Keyed(Protocol):
     """A row that has an id for cursor paging."""
 
     id: UUID
+
+
+@dataclass(frozen=True)
+class Listing[RowT]:
+    """How one list is read and shown. `page` is its declared shape, when it has one."""
+
+    query: Callable[[DbSession, UUID | None, int], list[RowT]]
+    view: Callable[[RowT], dict[str, object]]
+    page: type[BaseModel] | None = None
+
+
+def send(model: type[BaseModel], document: object, status: int = 200) -> JSONResponse:
+    """Check a document against its declared shape, then send it.
+
+    A document that does not fit raises, so the answer is a 500 and not an undeclared shape.
+
+    Returns:
+        The JSON response.
+    """
+    checked = model.model_validate(document)
+    body = checked.model_dump(mode="json", by_alias=True, exclude_unset=True)
+    return finish(JSONResponse(body, status_code=status))
+
+
+def _answer(model: type[BaseModel] | None, document: object, status: int = 200) -> JSONResponse:
+    """Send through the model, or as built for a route that declares none yet.
+
+    Returns:
+        The JSON response.
+    """
+    if model is None:
+        return finish(JSONResponse(document, status_code=status))
+    return send(model, document, status)
 
 
 def require_user(
@@ -170,8 +204,7 @@ def load_page[RowT: _Keyed](
     bound: Bound,
     cursor: str | None,
     limit: int,
-    query: Callable[[DbSession, UUID | None, int], list[RowT]],
-    view: Callable[[RowT], dict[str, object]],
+    listing: Listing[RowT],
 ) -> JSONResponse:
     """Return one page after checking the session and the cursor.
 
@@ -186,10 +219,10 @@ def load_page[RowT: _Keyed](
         return problem("invalid_cursor")
     bounded = min(max(limit, 1), 200)
     with bound.open_db() as db:
-        rows = query(db, parsed, bounded)
+        rows = listing.query(db, parsed, bounded)
     ids, nxt = next_cursor([row.id for row in rows], bounded)
-    body = {"items": [view(row) for row in rows[: len(ids)]], "next_cursor": nxt}
-    return finish(JSONResponse(body))
+    body = {"items": [listing.view(row) for row in rows[: len(ids)]], "next_cursor": nxt}
+    return _answer(listing.page, body)
 
 
 def created[RowT](
@@ -197,6 +230,7 @@ def created[RowT](
     row: RowT,
     view: Callable[[RowT], dict[str, object]],
     note: Callable[[], None] | None = None,
+    model: type[BaseModel] | None = None,
 ) -> JSONResponse:
     """Insert a row and return it.
 
@@ -208,7 +242,7 @@ def created[RowT](
         note()
     if commit(db) is not None:
         return problem("conflict")
-    return finish(JSONResponse(view(row), status_code=201))
+    return _answer(model, view(row), status=201)
 
 
 def saved[RowT](
@@ -216,6 +250,7 @@ def saved[RowT](
     row: RowT,
     view: Callable[[RowT], dict[str, object]],
     note: Callable[[], None] | None = None,
+    model: type[BaseModel] | None = None,
 ) -> JSONResponse:
     """Commit an edited row and return it.
 
@@ -226,4 +261,4 @@ def saved[RowT](
         note()
     if commit(db) is not None:
         return problem("conflict")
-    return finish(JSONResponse(view(row)))
+    return _answer(model, view(row))

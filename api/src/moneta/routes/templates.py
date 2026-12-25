@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
 from moneta.errors import finish, problem
-from moneta.http import Bound, Clock, Opener, commit, load_page, require_user
+from moneta.http import Bound, Clock, Listing, Opener, commit, load_page, require_user
 from moneta.ledger.outcome import Outcome
 from moneta.rules.actor import Actor
 from moneta.rules.guard import as_response
@@ -43,7 +43,7 @@ def _add_reads(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) ->
             One page, or a problem response.
         """
         bound = Bound(request, open_db, settings, now)
-        return load_page(bound, cursor, limit, page, view)
+        return load_page(bound, cursor, limit, Listing(page, view))
 
     @app.post("/api/v1/split-templates:preview")
     def post_preview(body: PreviewBody, request: Request) -> Response:

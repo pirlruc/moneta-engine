@@ -8,8 +8,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.http import Bound, Clock, Opener, created, load_page, missing, require_user, saved
+from moneta.http import (
+    Bound,
+    Clock,
+    Listing,
+    Opener,
+    created,
+    load_page,
+    missing,
+    require_user,
+    saved,
+)
 from moneta.models import HouseholdMember
+from moneta.schemas.members import MemberPage, MemberView
 from moneta.settings import Settings
 from moneta_contracts.enums import MemberKind
 from moneta_contracts.taxonomy import MemberDraft
@@ -63,20 +74,25 @@ def _members(db: DbSession, parsed: UUID | None, limit: int) -> list[HouseholdMe
 def _add_list(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register the member list."""
 
-    @app.get("/api/v1/members")
+    @app.get("/api/v1/members", response_model=MemberPage)
     def list_members(request: Request, limit: int = 50, cursor: str | None = None) -> Response:
         """List household members.
 
         Returns:
             One page of members, or a problem response.
         """
-        return load_page(Bound(request, open_db, settings, now), cursor, limit, _members, _view)
+        return load_page(
+            Bound(request, open_db, settings, now),
+            cursor,
+            limit,
+            Listing(_members, _view, MemberPage),
+        )
 
 
 def _add_create(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register member creation."""
 
-    @app.post("/api/v1/members", status_code=201)
+    @app.post("/api/v1/members", status_code=201, response_model=MemberView)
     def create_member(body: MemberDraft, request: Request) -> Response:
         """Add a household member.
 
@@ -91,13 +107,13 @@ def _add_create(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -
             is_settlement_party=body.is_settlement_party,
         )
         with open_db() as db:
-            return created(db, row, _view)
+            return created(db, row, _view, model=MemberView)
 
 
 def _add_patch(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register member edits."""
 
-    @app.patch("/api/v1/members/{member_id}")
+    @app.patch("/api/v1/members/{member_id}", response_model=MemberView)
     def patch_member(member_id: UUID, body: MemberPatch, request: Request) -> Response:
         """Edit a household member.
 
@@ -111,7 +127,7 @@ def _add_patch(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) ->
             if row is None:
                 return missing()
             _apply_member(row, body)
-            return saved(db, row, _view)
+            return saved(db, row, _view, model=MemberView)
 
 
 def _apply_member(row: HouseholdMember, body: MemberPatch) -> None:

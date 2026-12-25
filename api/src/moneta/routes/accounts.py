@@ -7,8 +7,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.http import Bound, Clock, Opener, created, load_page, missing, require_user, saved
+from moneta.http import (
+    Bound,
+    Clock,
+    Listing,
+    Opener,
+    created,
+    load_page,
+    missing,
+    require_user,
+    saved,
+)
 from moneta.models import Account, Scope
+from moneta.schemas.accounts import AccountPage, AccountView
 from moneta.settings import Settings
 from moneta_contracts.taxonomy import AccountDraft
 
@@ -52,20 +63,25 @@ def _accounts(db: DbSession, parsed: UUID | None, limit: int) -> list[Account]:
 def _add_account_routes_0(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register one route."""
 
-    @app.get("/api/v1/accounts")
+    @app.get("/api/v1/accounts", response_model=AccountPage)
     def list_accounts(request: Request, limit: int = 50, cursor: str | None = None) -> Response:
         """List accounts.
 
         Returns:
             One page of accounts, or a problem response.
         """
-        return load_page(Bound(request, open_db, settings, now), cursor, limit, _accounts, _view)
+        return load_page(
+            Bound(request, open_db, settings, now),
+            cursor,
+            limit,
+            Listing(_accounts, _view, AccountPage),
+        )
 
 
 def _add_account_routes_1(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register one route."""
 
-    @app.post("/api/v1/accounts", status_code=201)
+    @app.post("/api/v1/accounts", status_code=201, response_model=AccountView)
     def create_account(body: AccountDraft, request: Request) -> Response:
         """Add an account.
 
@@ -85,13 +101,13 @@ def _add_account_routes_1(app: FastAPI, settings: Settings, open_db: Opener, now
                 currency=body.currency,
                 default_scope_id=scope_id,
             )
-            return created(db, row, _view)
+            return created(db, row, _view, model=AccountView)
 
 
 def _add_account_routes_2(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
     """Register one route."""
 
-    @app.patch("/api/v1/accounts/{account_id}")
+    @app.patch("/api/v1/accounts/{account_id}", response_model=AccountView)
     def patch_account(account_id: UUID, body: AccountDraft, request: Request) -> Response:
         """Replace the public fields of an account.
 
@@ -112,7 +128,7 @@ def _add_account_routes_2(app: FastAPI, settings: Settings, open_db: Opener, now
             row.institution = body.institution
             row.currency = body.currency
             row.default_scope_id = scope_id
-            return saved(db, row, _view)
+            return saved(db, row, _view, model=AccountView)
 
 
 def _scope_id(db: DbSession, code: str | None) -> UUID | None:
