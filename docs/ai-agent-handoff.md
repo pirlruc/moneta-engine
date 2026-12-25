@@ -40,7 +40,7 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 ## Known pitfalls
 
 - Every problem code is in `moneta/errors.py`, with its status, title, and per-subject wording. `test_error_table.py` fails on a code that is raised and not listed. `problem(code, about=...)` takes no status or title.
-- `ErrorCode` is a closed enum in `openapi.json`. Once it is on the default branch, oasdiff refuses a new code (`response-property-enum-value-added`), and refuses turning the enum into a string.
+- The document lists the problem codes as `x-extensible-enum`, not as an enum, because oasdiff refuses a new value of a closed enum in a response.
 - A route declares its answer with `response_model=` and sends it with `http.send`, from `schemas/`. `test_openapi_typed.py` holds the operations still to do; remove a line when you type one. The breaking-change check passes when a schema is added. It refuses changing logout's and password's documented 200 to 204, so both are documented.
 - The image has no shell and no package manager. Its packages come from Wolfi, with pinned versions. A pin that Wolfi has removed fails the build: take the new version from `apk policy` in `wolfi-base`.
 - `pillow` and `pypdfium2` are not in the lock, on purpose. `pdfplumber` needs them only to draw a page.

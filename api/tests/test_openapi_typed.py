@@ -110,6 +110,7 @@ class _Schema(BaseModel):
     ref: str | None = Field(default=None, alias="$ref")
     kind: str | None = Field(default=None, alias="type")
     enum: list[str | int] | None = None
+    codes: list[str] | None = Field(default=None, alias="x-extensible-enum")
     const: str | int | bool | None = None
     properties: dict[str, "_Schema"] | None = None
     additional: "_Schema | bool | None" = Field(default=None, alias="additionalProperties")
@@ -246,8 +247,11 @@ def test_every_operation_documents_the_problem_and_its_codes() -> None:
         assert media.schema_.ref == "#/components/schemas/Problem", name
         if "422" in operation.responses:
             assert list(operation.responses["422"].content) == ["application/problem+json"], name
-    codes = document.components.schemas["ErrorCode"].enum
-    assert codes == [code.value for code in ErrorCode]
+    code = (document.components.schemas["Problem"].properties or {})["code"]
+    assert code.codes == [item.value for item in ErrorCode]
+    # A closed enum would make every new code a breaking change.
+    assert code.kind == "string"
+    assert code.enum is None
     assert "HTTPValidationError" not in document.components.schemas
 
 

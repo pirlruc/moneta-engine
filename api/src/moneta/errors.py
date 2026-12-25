@@ -26,8 +26,8 @@ def finish[ResponseT: Response](response: ResponseT) -> ResponseT:
 class ErrorCode(StrEnum):
     """Every `code` a problem can carry.
 
-    The OpenAPI document publishes the list as a closed enum, so adding a code is a change the
-    breaking-change check refuses once the list is on the default branch.
+    The OpenAPI document publishes the list as `x-extensible-enum`: a client must accept a code
+    that it does not know.
     """
 
     ALLOCATION_SUM_MISMATCH = auto()
