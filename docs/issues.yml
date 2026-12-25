@@ -508,7 +508,7 @@ milestones:
             guardrail_refs:
               - DOCKER-RUN-004
           - id: ME-009-T2
-            status: open
+            status: done
             title: Add the product compose file and its smoke test
             instructions:
               files:
