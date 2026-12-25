@@ -24,6 +24,11 @@ def test_an_unexpected_error_says_nothing(
     assert sent.headers["content-type"] == "application/problem+json"
     assert sent.json()["code"] == "internal_error"
     assert {name: sent.headers.get(name) for name in HEADERS} == HEADERS
+    _check_log(capsys, caplog)
+
+
+def _check_log(capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture) -> None:
+    """The type and the route template are logged, and neither the message nor the path value."""
     captured = capsys.readouterr()
     written = captured.out + captured.err + caplog.text
     assert "SECRET" not in written
