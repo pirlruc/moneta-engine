@@ -117,7 +117,9 @@ density_gates() {
 }
 
 test_gates() {
-	uv run --no-sync python "${PYDEVOPS}/scripts/hypothesis_profile_check.py" ci ingest/tests
+	for tests in contracts/tests ingest/tests classify/tests; do
+		uv run --no-sync python "${PYDEVOPS}/scripts/hypothesis_profile_check.py" ci "${tests}"
+	done
 	uv run --no-sync pytest -q --hypothesis-profile ci
 }
 

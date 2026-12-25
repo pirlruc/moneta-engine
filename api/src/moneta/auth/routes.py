@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.auth.gate import client_ip, csrf_problem, refuse_large
+from moneta.auth.gate import client_ip, csrf_problem
 from moneta.auth.payloads import LocaleBody, LoginBody, PasswordBody, UserView
 from moneta.auth.service import (
     LoginDeps,
@@ -107,9 +107,6 @@ def _add_login(
         Returns:
             The signed-in user, or a problem response.
         """
-        large = refuse_large(request)
-        if large is not None:
-            return large
         with open_db() as db:
             outcome = attempt_login(
                 db,
@@ -193,9 +190,6 @@ def _add_password(app: FastAPI, settings: Settings, open_db: Opener, now: Clock)
         Returns:
             An empty response, or a problem response.
         """
-        large = refuse_large(request)
-        if large is not None:
-            return large
         user = _user_of(signed_session(request, open_db, settings, now))
         if isinstance(user, JSONResponse):
             return user

@@ -213,7 +213,7 @@ milestones:
   - name: Phase 2 — Modernization
     epics:
       - id: ME-OPS-001
-        status: open
+        status: done
         title: Test the migrations with data and run the contract check from its pin
         overview:
           problem: >-
@@ -238,7 +238,7 @@ milestones:
           - CI-008
         tasks:
           - id: ME-OPS-001-T1
-            status: open
+            status: done
             title: Add the migration job, move the pin, and delete the copy
             instructions:
               files:
@@ -284,7 +284,7 @@ milestones:
           - PY-TEST-005
         tasks:
           - id: PYDEVOPS-001-T1
-            status: open
+            status: done
             title: Re-pin the pydevops calls to 4.1.0
             instructions:
               files:
@@ -309,7 +309,7 @@ milestones:
               - PY-TEST-004
               - PY-TEST-005
       - id: ME-007
-        status: open
+        status: done
         title: Ship the engine on a base without waived vulnerabilities
         overview:
           problem: >-
@@ -337,7 +337,7 @@ milestones:
           - CI-008
         tasks:
           - id: ME-007-T1
-            status: open
+            status: done
             title: Give each test run its own database
             instructions:
               files:
@@ -350,7 +350,7 @@ milestones:
               - PY-TEST-002
               - CI-008
           - id: ME-007-T2
-            status: open
+            status: done
             title: Build the runtime from Wolfi packages
             instructions:
               files:
@@ -365,7 +365,7 @@ milestones:
               - DOCKER-SEC-001
               - DOCKER-PERF-001
           - id: ME-007-T3
-            status: open
+            status: done
             title: Move the pins and call the shared repository checks
             instructions:
               files:
@@ -435,7 +435,7 @@ milestones:
               - APP-AUTH-002
               - PY-CONC-003
           - id: ME-008-T3
-            status: open
+            status: done
             title: Limit bodies, set headers, and answer 500 without details
             instructions:
               files:
@@ -446,7 +446,7 @@ milestones:
             guardrail_refs:
               - APP-HTTP-001
           - id: ME-008-T4
-            status: open
+            status: done
             title: Parse uploads outside the event loop
             instructions:
               files:
@@ -460,7 +460,7 @@ milestones:
               - PY-CONC-002
               - APP-SHEET-002
           - id: ME-008-T5
-            status: open
+            status: done
             title: Neutralize formulas in the CSV export
             instructions:
               files:
@@ -595,7 +595,7 @@ milestones:
               - SQL-KEY-002
               - SQL-MIG-003
           - id: ME-010-T4
-            status: open
+            status: done
             title: Lock the batch for every change of the inbox
             instructions:
               files:
