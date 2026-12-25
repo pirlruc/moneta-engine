@@ -13,6 +13,47 @@ commandTests:
     command: "/opt/moneta/.venv/bin/python"
     args: ["-c", "import moneta.entry; print(moneta.entry.main(()))"]
     expectedOutput: ["2"]
+  # A parser process runs the entry script again. It must not serve, and must not load the app:
+  # that fills its address-space limit, and every upload fails.
+  - name: "the entry script is safe to run again in a parser process"
+    command: "/opt/moneta/.venv/bin/python"
+    args:
+      - "-c"
+      - |
+        import runpy, sys
+        runpy.run_path("/opt/moneta/bin/moneta", run_name="__mp_main__")
+        sys.exit(1 if "moneta.app" in sys.modules else 0)
+  - name: "an unknown command is bad usage"
+    command: "/opt/moneta/bin/moneta"
+    args: ["shell"]
+    exitCode: 2
+  - name: "a password argument is bad usage"
+    command: "/opt/moneta/bin/moneta"
+    args: ["user", "create", "ada", "not-read-from-here"]
+    exitCode: 2
+  - name: "db check without a URL is a configuration error"
+    command: "/opt/moneta/bin/moneta"
+    args: ["db", "check"]
+    exitCode: 3
+    expectedError: ["configuration_invalid DATABASE_URL"]
+  - name: "serve without a URL is a configuration error"
+    command: "/opt/moneta/bin/moneta"
+    args: ["serve"]
+    exitCode: 3
+    expectedError: ["configuration_invalid DATABASE_URL"]
+  - name: "worker without a URL is a configuration error"
+    command: "/opt/moneta/bin/moneta"
+    args: ["worker"]
+    exitCode: 3
+    expectedError: ["configuration_invalid DATABASE_URL"]
+  - name: "worker --check without a running worker is unhealthy"
+    command: "/opt/moneta/bin/moneta"
+    args: ["worker", "--check"]
+    exitCode: 1
+  - name: "parity-report refuses a missing workbook"
+    command: "/opt/moneta/bin/moneta"
+    args: ["parity-report", "/nowhere.xlsx"]
+    exitCode: 2
   - name: "the application is read-only for the runtime user"
     command: "/opt/moneta/.venv/bin/python"
     args:
