@@ -4,6 +4,7 @@ import json
 
 import anyio
 import pytest
+from pydantic import BaseModel
 from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -11,6 +12,16 @@ from moneta.logging import log
 from moneta.middleware import BodyLimit, SecurityHeaders, Unhandled
 
 _MEGABYTE = 1024 * 1024
+
+
+class _Read(BaseModel):
+    """The parts of an ASGI message that a check reads."""
+
+    type: str
+    status: int = 0
+    body: bytes = b""
+    more_body: bool = False
+    headers: list[tuple[bytes, bytes]] = []
 
 
 def _run(app: ASGIApp, chunks: list[bytes], path: str = "/x", kind: str = "http") -> list[Message]:
@@ -47,11 +58,11 @@ async def _drain(receive: Receive) -> int:
     """
     size = 0
     while True:
-        message = await receive()
-        if message["type"] == "http.disconnect":
+        message = _Read.model_validate(await receive())
+        if message.type == "http.disconnect":
             raise ClientDisconnect
-        size += len(message["body"])
-        if not message["more_body"]:
+        size += len(message.body)
+        if not message.more_body:
             return size
 
 
@@ -70,9 +81,9 @@ async def _early(_scope: Scope, receive: Receive, send: Send) -> None:
 
 async def _stubborn(_scope: Scope, receive: Receive, send: Send) -> None:
     """Keep reading after the disconnect, then answer anyway."""
-    while (await receive())["type"] != "http.disconnect":
+    while _Read.model_validate(await receive()).type != "http.disconnect":
         pass
-    assert (await receive())["type"] == "http.disconnect"
+    assert _Read.model_validate(await receive()).type == "http.disconnect"
     await send({"type": "http.response.start", "status": 400, "headers": []})
 
 
@@ -82,7 +93,8 @@ async def _broken(_scope: Scope, _receive: Receive, _send: Send) -> None:
 
 
 def _statuses(sent: list[Message]) -> list[int]:
-    return [item["status"] for item in sent if item["type"] == "http.response.start"]
+    read = [_Read.model_validate(item) for item in sent]
+    return [item.status for item in read if item.type == "http.response.start"]
 
 
 @pytest.mark.parametrize("app", [_reader, _stubborn])
@@ -90,7 +102,7 @@ def test_one_refusal_is_the_whole_answer(app: ASGIApp) -> None:
     """Past the cap the 413 goes out once, and what the application does later is dropped."""
     sent = _run(Unhandled(BodyLimit(app)), [b"x" * _MEGABYTE, b"x"])
     assert _statuses(sent) == [413]
-    assert (b"connection", b"close") in sent[0]["headers"]
+    assert (b"connection", b"close") in _Read.model_validate(sent[0]).headers
     assert len(sent) == 2
 
 
@@ -155,7 +167,7 @@ def test_other_scopes_pass_through(wrap: type) -> None:
     seen: list[str] = []
 
     async def note(scope: Scope, _receive: Receive, _send: Send) -> None:
-        seen.append(scope["type"])
+        seen.append(_Read.model_validate(scope).type)
 
     app = wrap(note, secure=True) if wrap is SecurityHeaders else wrap(note)
     _run(app, [], kind="lifespan")
