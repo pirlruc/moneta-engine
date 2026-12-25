@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from auth_support import csrf, database
 from import_support import _household, _object, drop_lines
+from json_support import documents
 from ledger_support import part
 from moneta.jobs.diagnostics import run_lint
 from moneta.jobs.merchants import recompute
@@ -139,9 +140,9 @@ def test_a_missing_merchant_is_not_an_id(account: tuple[TestClient, str]) -> Non
     """The page helpers refuse a row that is not the one we asked for."""
     del account
     assert not _named(None, "x")
-    assert not _named([1, {"name": "other"}], "x")
+    assert not _named([{"name": "other"}], "x")
     with pytest.raises(AssertionError):
-        _id_of('{"items": [1, {"merchant_key": "LOJA"}]}', "ABSENT")
+        _id_of('{"items": [{"merchant_key": "LOJA"}]}', "ABSENT")
 
 
 def test_an_anonymous_lint_page_is_refused(account: tuple[TestClient, str]) -> None:
@@ -255,11 +256,8 @@ def _id_of(text: str, merchant: str) -> str:
     Returns:
         The id.
     """
-    body = _object(text)
-    raw = body.get("items")
-    assert isinstance(raw, list)
-    for item in raw:
-        if isinstance(item, dict) and item.get("merchant_key") == merchant:
+    for item in documents(_object(text).get("items")):
+        if item.get("merchant_key") == merchant:
             return str(item["id"])
     message = merchant
     raise AssertionError(message)
@@ -291,12 +289,8 @@ def _named(rules: object, name: str) -> dict[str, object]:
     Returns:
         A copy.
     """
-    if not isinstance(rules, list):
-        return {}
-    for item in rules:
-        if isinstance(item, dict) and item.get("name") == name:
-            return dict(item)
-    return {}
+    found = [] if rules is None else documents(rules)
+    return next((dict(item) for item in found if item.get("name") == name), {})
 
 
 def _import(client: TestClient, mode: str) -> tuple[int, str]:

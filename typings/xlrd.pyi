@@ -1,7 +1,5 @@
 """Types for the xlrd reader."""
 
-from datetime import datetime
-
 class XLRDError(Exception):
     """The bytes are not a workbook."""
 
@@ -39,8 +37,8 @@ XL_CELL_BLANK: int
 def open_workbook(file_contents: bytes) -> Book:
     """Open a workbook from bytes."""
 
-def xldate_as_datetime(value: object, datemode: int) -> datetime:
-    """Convert a serial to a datetime."""
+def xldate_as_datetime(value: object, datemode: int) -> object:
+    """Convert a serial to a datetime. The library declares no type."""
 
 class xldate:
     """Date helpers."""

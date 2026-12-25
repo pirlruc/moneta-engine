@@ -1,6 +1,6 @@
 """An empty database that one test can migrate up and down."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -58,7 +58,8 @@ class Scratch:
         engine = create_engine(self.url)
         try:
             with engine.connect() as connection:
-                return [str(value) for value in connection.scalars(text(statement))]
+                rows: Sequence[object] = connection.scalars(text(statement)).all()
+                return [str(value) for value in rows]
         finally:
             engine.dispose()
 

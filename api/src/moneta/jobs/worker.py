@@ -108,7 +108,7 @@ def backoff(job: Job, now: datetime) -> None:
         job.status = "dead"
         return
     job.status = "queued"
-    job.run_after = now + timedelta(seconds=2**job.attempts)
+    job.run_after = now + timedelta(seconds=1 << job.attempts)
 
 
 def _warmup(db: DbSession, now: datetime) -> None:

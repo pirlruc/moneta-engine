@@ -1,6 +1,5 @@
 """Helpers for the import tests. They do not register a line."""
 
-import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
@@ -11,6 +10,7 @@ from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.orm import Session
 
 from auth_support import csrf, database_url, sign_in
+from json_support import document
 from moneta.models import (
     Account,
     Allocation,
@@ -58,12 +58,9 @@ def _object(text: str) -> dict[str, object]:
     """Read a JSON object.
 
     Returns:
-        The object, or an empty one.
+        The object.
     """
-    raw = json.loads(text)
-    if not isinstance(raw, dict):
-        return {}
-    return {str(key): raw[key] for key in raw}
+    return document(text)
 
 
 def _upload(client: TestClient, account_id: str, data: bytes) -> tuple[int, str]:
