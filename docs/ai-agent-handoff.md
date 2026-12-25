@@ -19,7 +19,7 @@ Snapshot for the next agent. The backlog is [`docs/issues.yml`](issues.yml), and
 | ME-007, ME-OPS-001, PYDEVOPS-001 | Pins, workflows, and the Wolfi image: on `main` after the foundation pull request |
 | ME-008 | Done. The HTTP edge, sign-in, uploads, and the CSV export |
 | ME-009 | Open. `compose.yaml`, its smoke test, and every command but `seed-demo` are in. The 0.1.0 image runs only `serve` |
-| ME-010 | Open. An import uses only rules. History, model, links, and templates are not called |
+| ME-010 | Open. T2 and T4 are done. Import and refresh use every step. The preview still builds its own input (T1), and T3, T5, T6, T7 are not done |
 | ME-011 | Open. One error table and the typed base are in, with sign-in, probes, members, scopes, and accounts typed. Lists are ordered by a random id |
 
 ## Commands
@@ -92,6 +92,9 @@ sh scripts/check-ci-local.sh       # everything CI runs, about 2 minutes
 - A writer of a registered line takes `locks.lock_txns` first. `runs/perform.py` and `runs/revert.py` do not yet.
 - Staging loads in sets and inserts in bulk; `test_pipeline_statements.py` fails when the statement count grows with the file. 5,000 synthetic lines took 2 to 6 s on the development host. The built image was not measured (it took 64 s before).
 - Proposals are built only by `moneta/pipeline/`: `build_input`, then `document.draft`. A preview (`runs/score.py`) does not use it yet.
+- Only the worker holds a fitted model (`jobs/memory.held`). A route must not score: `:reclassify` queues, and explain reads `import_row.explanation`. A test runs the queued refresh with `refresh_support.refreshed()`.
+- `pipeline/candidates.py:_hosts` still keeps the newest 200 purchases over all fee days of a file, so a file of several years may miss the purchase of an early fee.
+- `needs_split_hint` (specification 10.7) is not implemented.
 - Nothing writes `account.settlement_merchant_key` or a `statement` row yet, so card settlements are not recognized outside a test.
 - An alias regex runs in RE2.
 - Every writer of inbox state locks the `import_batch` row first. The full lock order is the docstring of `moneta/locks.py`. `refresh_batch` computes without a lock and then writes only rows whose hash did not change.
@@ -112,4 +115,4 @@ ME-009, ME-010, then ME-011. Release 0.2.0 after them, because the web client pi
 - Keep a test file's radon maintainability at or above 40. Radon counts `assert` toward complexity, and the cap is 8.
 - Auth tests apply Alembic on session start. CI Postgres is empty until that upgrade; a host database may already be at head.
 
-*Last updated: 2026-12-25 (HTTP edge, sign-in, inbox locks, complete revert, shared pipeline input, worker lease, operator commands).*
+*Last updated: 2026-12-25 (HTTP edge, sign-in, inbox locks, complete revert, shared pipeline input, worker lease, operator commands, model in the worker).*

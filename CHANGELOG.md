@@ -59,6 +59,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A file is staged with a fixed number of database statements, and its rows are inserted together.
 - An alias pattern written as a regular expression runs in RE2. Backreferences and lookarounds no longer match.
 - An alias change also renames the merchant of pending rows, and queues their batches.
+- `POST /api/v1/imports/{id}:reclassify` queues the refresh for the worker. `updated` counts the rows that will be recomputed, and `job_id` names the job, or is null when there is nothing to do.
+- A refresh in the worker scores with the fitted model. The explanation of each proposal is stored on the row: the step, the band, the rule, the history count and share, and the three leading scopes and categories of the model. It holds no statement text.
+- `GET /api/v1/transactions/{id}/explain` answers with what was stored for the line. A rule saved later is still named in `rule`, and does not change `step`. A line with nothing stored is read from rules and from 24 months of history.
+- A retrain reads the newest 50,000 lines. When another model version becomes active, every open batch is refreshed.
 
 ### Fixed
 
@@ -69,6 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A model that cannot be fitted is no longer fitted again at every poll.
 - A refund no longer has zero parts at full confidence.
 - A refresh no longer removes the `possible_duplicate_of` warning of a row.
+- `:reclassify` no longer replaces model proposals with the account default.
+- In a file of several years, an early refund no longer loses its purchase to newer purchases of the same merchant.
 - A rule on the account kind, or on the original currency, now gives the same proposal at import and at refresh.
 - A proposal is no longer stamped with a ruleset version newer than the rules it was made with.
 - A split template with fixed parts larger than a small line no longer fails the whole import.
