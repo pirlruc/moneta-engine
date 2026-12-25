@@ -52,10 +52,12 @@ class _Pair:
 
 
 class LoginThrottle:
-    """In-process counters. A restart clears them."""
+    """In-process counters. A restart clears them.
+
+    `max_entries` bounds the address table and the pair table, each.
+    """
 
     def __init__(self, now: Callable[[], datetime], *, max_entries: int = _ENTRIES) -> None:
-        """Start empty. `max_entries` bounds the address table and the pair table, each."""
         self._now = now
         self._max = max_entries
         self._guard = threading.Lock()
