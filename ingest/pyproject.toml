@@ -10,6 +10,7 @@ requires-python = ">=3.13"
 authors = [{name = "pirlruc"}]
 license = "MIT"
 dependencies = [
+    "google-re2==1.1.20251105",
     "moneta-contracts",
     "openpyxl==3.1.5",
     "pdfminer.six",
@@ -27,3 +28,6 @@ moneta_ingest = ["py.typed"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.deptry.package_module_name_map]
+google-re2 = "re2"

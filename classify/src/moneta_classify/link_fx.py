@@ -5,7 +5,7 @@ from fractions import Fraction
 
 from moneta_classify.link_inherit import inherit
 from moneta_classify.link_model import LinkLine, ParentPart, ProposedLink
-from moneta_classify.link_ratio import RatioBand, best_line, same_account_day
+from moneta_classify.link_ratio import RatioBand, best_line, by_day, neighbours, same_account_day
 from moneta_contracts.enums import LinkType, TxnType
 
 _CONVERSION = "TAXA DE CONVERSAO"
@@ -48,8 +48,9 @@ def _link_purchases(
         The purchase links.
     """
     found: list[ProposedLink] = []
+    days = by_day(hosting)
     for _index, fee in _named(rows, _CONVERSION):
-        parent = best_line(fee, hosting, taken, _FEE, _purchase)
+        parent = best_line(fee, neighbours(days, fee), taken, _FEE, _purchase)
         if parent is None:
             continue
         taken.add(parent.line_id)
@@ -69,8 +70,9 @@ def _link_stamps(
         The stamp links. A fee that was not itself linked is skipped.
     """
     found: list[ProposedLink] = []
+    days = by_day(rows)
     for _index, fee in _named(rows, _STAMP):
-        host = best_line(fee, rows, taken, _STAMP_BAND, _conversion)
+        host = best_line(fee, neighbours(days, fee), taken, _STAMP_BAND, _conversion)
         if host is None or host.line_id not in hosts:
             continue
         taken.add(host.line_id)

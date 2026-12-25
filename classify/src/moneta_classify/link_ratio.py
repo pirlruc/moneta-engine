@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from fractions import Fraction
 
 from moneta_classify.link_model import LinkLine
@@ -64,6 +64,36 @@ def best_line(
     if best is None:
         return None
     return best[3]
+
+
+Days = dict[tuple[str, date], list[tuple[int, LinkLine]]]
+
+
+def by_day(rows: Sequence[tuple[int, LinkLine]]) -> Days:
+    """Group lines by account and date, so that a fee reads only its neighbours.
+
+    Returns:
+        The lines of each account and day, with their input order.
+    """
+    found: Days = {}
+    for index, line in rows:
+        found.setdefault((line.key.account_id, line.value_date), []).append((index, line))
+    return found
+
+
+def neighbours(days: Days, fee: LinkLine) -> list[tuple[int, LinkLine]]:
+    """Return the lines of the fee's account within a day of it.
+
+    Returns:
+        Them, earliest day first.
+    """
+    account = fee.key.account_id
+    steps = range(-_DAY, _DAY + 1)
+    return [
+        item
+        for step in steps
+        for item in days.get((account, fee.value_date + timedelta(days=step)), [])
+    ]
 
 
 def same_account_day(fee: LinkLine, line: LinkLine) -> bool:

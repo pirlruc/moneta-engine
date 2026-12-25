@@ -1,6 +1,6 @@
 """Turn staged overlap rows into the allocations a new line should confirm."""
 
-from collections.abc import Callable
+from collections.abc import Sequence
 from datetime import date
 from uuid import UUID
 
@@ -10,6 +10,33 @@ from sqlalchemy.orm import Session as DbSession
 from moneta.migration.apply import matching_rows
 from moneta.migration.curate import scope_role
 from moneta.models import Category, LegacyLabelMap, LegacyOverlap, Scope, Subcategory, Tag
+
+
+def carried_many(
+    db: DbSession,
+    wanted: Sequence[tuple[date, str, int]],
+) -> list[list[dict[str, object]] | None]:
+    """Ask for the carried labels of many lines at once.
+
+    One query finds the days and descriptions that have staged rows, and only those lines
+    are looked at again.
+
+    Args:
+        db: The session.
+        wanted: The value date, description, and amount of each line.
+
+    Returns:
+        What `carried_parts` says for each line.
+    """
+    stmt = select(LegacyOverlap.value_date, LegacyOverlap.description_norm).where(
+        LegacyOverlap.value_date.in_({day for day, _, _ in wanted}),
+        LegacyOverlap.claimed_txn_id.is_(None),
+    )
+    staged = set(db.execute(stmt).all())
+    return [
+        carried_parts(db, day, norm, amount) if (day, norm) in staged else None
+        for day, norm, amount in wanted
+    ]
 
 
 def carried_parts(
@@ -33,27 +60,6 @@ def carried_parts(
             return None
         ready.append(part)
     return ready
-
-
-def legacy_document(
-    base: dict[str, object],
-    parts: list[dict[str, object]],
-    digest: Callable[[list[dict[str, object]]], bytes],
-) -> dict[str, object]:
-    """Replace a proposal with the carried allocations.
-
-    Returns:
-        The proposal a person is asked to confirm.
-    """
-    return {
-        "allocations": parts,
-        "source": "legacy",
-        "hash": digest(parts).hex(),
-        "confidence": "1",
-        "band": "high",
-        "default_scope": False,
-        "possible_duplicate_of": base.get("possible_duplicate_of"),
-    }
 
 
 def _part(db: DbSession, row: LegacyOverlap) -> dict[str, object] | None:

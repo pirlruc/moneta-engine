@@ -6,6 +6,8 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+import re2
+
 from moneta_contracts.enums import TxnType
 
 _Rule = tuple[str, TxnType, str]
@@ -34,6 +36,7 @@ _SEPA = re.compile(r" - (.*)$")
 _COMPANY_FORMS = frozenset({"SA", "S.A", "SA.", "S.A.", "LDA"})
 _SOLE_OWNER = "UNIPESSOAL"
 _REGEX_LIMIT = 200
+_REGEX_MEMORY = 1 << 20
 
 
 @dataclass(frozen=True)
@@ -207,7 +210,9 @@ def _alias_hits(alias: Alias, text: str) -> bool:
 
 
 def _regex_hits(pattern: str, text: str) -> bool:
-    """Search with a short caller regex. An unusable pattern does not match.
+    """Search with a short caller regex in RE2, which does not backtrack.
+
+    An unusable pattern does not match.
 
     Returns:
         True when the pattern finds the text.
@@ -215,9 +220,21 @@ def _regex_hits(pattern: str, text: str) -> bool:
     if len(pattern) > _REGEX_LIMIT:
         return False
     try:
-        return re.search(pattern, text) is not None
-    except re.error:
+        return re2.compile(pattern, _quiet()).search(text) is not None
+    except re2.error:
         return False
+
+
+def _quiet() -> re2.Options:
+    """Limit memory and keep the pattern out of the process log.
+
+    Returns:
+        The options.
+    """
+    options = re2.Options()
+    options.max_mem = _REGEX_MEMORY
+    options.log_errors = False
+    return options
 
 
 def _three(text: str) -> str:
