@@ -160,14 +160,10 @@ uv run --no-sync python - "${WORK}/book.xlsx" <<'PY'
 import sys
 from pathlib import Path
 
-from moneta_ingest.legacy_workbook import conta_titles
-from moneta_ingest.synthetic_legacy import render
+from moneta_ingest.synthetic_legacy import bank_row, bank_sheet, render
 
-rows = tuple(
-    (day, day, "COMPRA LOJA TESTE", -1.5, "Conjunta", "Despesas Casa", "TESTE")
-    for day in ("02-01-2024", "05-01-2024")
-)
-Path(sys.argv[1]).write_bytes(render((("Conta", conta_titles(), rows),)))
+rows = tuple(bank_row(day, -1.5, detail="TESTE") for day in ("02-01-2024", "05-01-2024"))
+Path(sys.argv[1]).write_bytes(render((bank_sheet(rows),)))
 PY
 chmod 755 "${WORK}"
 chmod 644 "${WORK}/book.xlsx"
@@ -175,6 +171,7 @@ book() {
 	dc run --rm -T --no-deps --volume "${WORK}/book.xlsx:/data/book.xlsx:ro" api "$@" </dev/null
 }
 expect 0 'joint corrected' book parity-report /data/book.xlsx
+expect 0 'table tbConta 2' book legacy-check /data/book.xlsx
 expect 0 'scopes 1' book migrate-legacy /data/book.xlsx
 expect 0 'registered 2' book migrate-legacy /data/book.xlsx --apply --user ada
 expect 4 unknown_user book migrate-legacy /data/book.xlsx --apply --user ghost

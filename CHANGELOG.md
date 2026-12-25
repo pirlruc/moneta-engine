@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The image runs `worker`, `worker --check`, `db upgrade`, `db check`, `user create`, `user disable`, `user reset-password`, `migrate-legacy`, and `parity-report`. The README lists their exit codes. A password is read from standard input.
+- `legacy-check WORKBOOK` counts what a legacy workbook holds and compares its monthly columns with what the rows add up to. It needs no database and prints no description or amount.
+- `migrate-legacy` takes `--child CATEGORY` for each child's category, and `--show-names`.
 - `compose.yaml` starts the database, one upgrade run, the API, and the worker. `scripts/smoke-compose.sh` runs every command against a built image.
 
 ### Fixed
@@ -21,10 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every upload to the published image failed with 500. The parser process runs the entry script again, and that started a second server.
 - The bank export could not be imported: a line with no foreign amount holds dashes, which were read as a bad amount.
 - Card statements could not be imported. The reader now follows the layout of the real statement: it takes the sign of each amount from the running balance, and refuses a file whose debt or cashback total does not match its rows.
+- The legacy workbook gave no row: the reader now follows the sheets and columns of the real workbook, and a sheet that is present but gives no row is an error.
 - A statement whose parsed result is larger than 64 KiB, about 300 lines, was reported as a timeout.
 
 ### Changed
 
+- `migrate-legacy` prints how many names blocked a run, and the names only with `--show-names`.
+- The migration reads the database once and writes in batches, so a workbook of 11,000 rows is registered in seconds. Cash and card rows keep the scope and the label of their sheet.
+- `parity-report` adds cash and card rows to the totals of their scope.
 - **Breaking:** `MONETA_TRUSTED_PROXY` is removed and startup refuses it. Set `MONETA_TRUSTED_PROXIES` to the addresses of the proxies. A bind outside the loopback needs that list and secure cookies.
 - With `MONETA_COOKIE_SECURE=false` the cookies are `moneta_session` and `moneta_csrf`, because a browser drops a `__Host-` cookie that is not Secure.
 - A file is parsed off the event loop, so other requests are answered meanwhile. One process takes four uploads and runs two parsers. Beyond that the answer is 503 `busy` with `Retry-After`.
