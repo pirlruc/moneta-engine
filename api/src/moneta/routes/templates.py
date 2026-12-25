@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
 from moneta.errors import finish, problem
-from moneta.http import Bound, Clock, Opener, commit, load_page, require_user
+from moneta.http import Bound, Clock, Listing, Opener, commit, load_page, require_user
 from moneta.ledger.outcome import Outcome
 from moneta.rules.actor import Actor
 from moneta.rules.guard import as_response
@@ -24,20 +24,6 @@ from moneta.templates.store import (
 )
 
 _Action = Callable[[DbSession], Outcome]
-
-_TITLES = {
-    "not_found": "Not found.",
-    "conflict": "That name is already in use.",
-    "invalid_body": "The body is invalid.",
-    "invalid_cursor": "The cursor is invalid.",
-    "scope_required": "The scope is unknown.",
-    "empty": "A template needs a part.",
-    "two_remainders": "A template has at most one remainder.",
-    "mixed_shares": "Use percents or ratios, not both.",
-    "percent_sum": "Percents must cover the line when nothing is left over.",
-    "fixed_exceeds": "Fixed parts are larger than the line.",
-    "unallocated": "The parts leave an amount with no remainder.",
-}
 
 
 def add_template_routes(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> None:
@@ -57,7 +43,7 @@ def _add_reads(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) ->
             One page, or a problem response.
         """
         bound = Bound(request, open_db, settings, now)
-        return load_page(bound, cursor, limit, page, view)
+        return load_page(bound, cursor, limit, Listing(page, view))
 
     @app.post("/api/v1/split-templates:preview")
     def post_preview(body: PreviewBody, request: Request) -> Response:
@@ -152,9 +138,9 @@ def _done(db: DbSession, outcome: Outcome) -> Response:
     if outcome.code is not None:
         db.rollback()
         code = outcome.code
-        return problem(outcome.status, code, _TITLES.get(code, "The request was refused."))
+        return problem(code, about="template")
     if commit(db) is not None:
-        return problem(409, "conflict", _TITLES["conflict"])
+        return problem("conflict", about="template")
     if outcome.status == 204:
         return finish(Response(status_code=204))
     return finish(JSONResponse(outcome.body, status_code=outcome.status))

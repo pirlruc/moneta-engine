@@ -8,11 +8,11 @@ from sqlalchemy.orm import Session as DbSession
 from moneta.jobs.memory import current
 from moneta.ledger.outcome import Outcome
 from moneta.models import Account, Allocation, Rule, Txn, TxnLink
+from moneta.pipeline.subjects import owner_of
 from moneta.rules.check import action_json
 from moneta.rules.explain_history import history_of, inactive_higher
 from moneta.rules.facts import pipeline_line, txn_line
 from moneta.rules.sources import compile_active
-from moneta.staging.stage import scope_code
 from moneta_classify.model import score_model
 from moneta_classify.pipeline_rows import as_sample
 from moneta_classify.rule_eval import RuleResult, evaluate
@@ -29,7 +29,7 @@ def explain_txn(db: DbSession, txn_id: UUID) -> Outcome:
         return Outcome(404, "not_found", {})
     account = db.get(Account, txn.account_id)
     kind = "checking" if account is None else account.kind
-    scope = "" if account is None else scope_code(db, account)
+    scope = "" if account is None else owner_of(db, account).scope_code
     result = evaluate(compile_active(db), txn_line(txn, kind), explain=True)
     links = _links(db, txn_id)
     parts = list(db.scalars(select(Allocation).where(Allocation.txn_id == txn_id)))

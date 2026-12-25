@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `migrate-legacy` prints how many names blocked a run, and the names only with `--show-names`.
 - The migration reads the database once and writes in batches, so a workbook of 11,000 rows is registered in seconds. Cash and card rows keep the scope and the label of their sheet.
 - `parity-report` adds cash and card rows to the totals of their scope.
+- The OpenAPI document declares the answers of the sign-in, probe, member, scope, and account routes, and the problem body with its list of codes. The answers are unchanged.
 - **Breaking:** `MONETA_TRUSTED_PROXY` is removed and startup refuses it. Set `MONETA_TRUSTED_PROXIES` to the addresses of the proxies. A bind outside the loopback needs that list and secure cookies.
 - With `MONETA_COOKIE_SECURE=false` the cookies are `moneta_session` and `moneta_csrf`, because a browser drops a `__Host-` cookie that is not Secure.
 - A file is parsed off the event loop, so other requests are answered meanwhile. One process takes four uploads and runs two parsers. Beyond that the answer is 503 `busy` with `Retry-After`.
@@ -60,6 +61,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** confirming one row of a confirmation group also names every other pending member in `members`, as `row_id` and `proposal_hash`, or is refused with `group_incomplete`. A skip names every member in `row_ids`. A `proposal_changed` problem says which `row_id` changed.
 - A registered line keeps the rule or model version that proposed it, and the foreign amount, currency, and rate. A batch records when it was finished.
 - A revert returns `unlinked_count` and `reopened_count`. A row of another file that was skipped as a duplicate of a removed line returns to the inbox, unless a person decided the skip.
+- An import and a refresh build their proposals from the same input: confirmed history, split templates, the kind of the account, registered purchases, unsettled card statements, the debit names of card accounts, merchant aliases, and the high-confidence line of the active model. An import also queues a refresh of its batch.
+- **Breaking:** a purchase and its conversion fees in one file form a confirmation group, so `group_id` is now set and a confirmation names every member.
+- A proposal names the other end of a link in `link`, which the hash does not cover.
+- A history or model proposal that names the personal scope of a member who does not own the default scope of the account is never in the high band.
+- A file is staged with a fixed number of database statements, and its rows are inserted together.
+- An alias pattern written as a regular expression runs in RE2. Backreferences and lookarounds no longer match.
+- An alias change also renames the merchant of pending rows, and queues their batches.
 
 ### Fixed
 
@@ -69,6 +77,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The nightly work is no longer queued at every poll of 03:00, or missed when the worker is busy then.
 - A model that cannot be fitted is no longer fitted again at every poll.
 - A refund no longer has zero parts at full confidence.
+- A refresh no longer removes the `possible_duplicate_of` warning of a row.
+- A rule on the account kind, or on the original currency, now gives the same proposal at import and at refresh.
+- A proposal is no longer stamped with a ruleset version newer than the rules it was made with.
 - A split template with fixed parts larger than a small line no longer fails the whole import.
 - A line no longer counts in its own history.
 - A database password with `%` no longer breaks the migrations.

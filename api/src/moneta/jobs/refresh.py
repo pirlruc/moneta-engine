@@ -1,5 +1,7 @@
 """Recompute inbox proposals after a rule changes. A job does not register a line."""
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
@@ -10,27 +12,27 @@ from sqlalchemy.orm import Session as DbSession
 from moneta.jobs.diagnostics import queue_lint
 from moneta.jobs.queue import enqueue
 from moneta.locks import lock_batches
-from moneta.migration.carry import carried_parts
+from moneta.migration.carry import carried_many
 from moneta.models import Account, ImportBatch, ImportRow
+from moneta.pipeline.build import build_input
+from moneta.pipeline.document import Asked, Drafted, draft
+from moneta.pipeline.groups import group_ids
+from moneta.pipeline.labels import parent_parts
+from moneta.pipeline.subjects import Subject, of_rows, owner_of
 from moneta.rules.document import ruleset_version
-from moneta.rules.facts import staged_of
-from moneta.rules.sources import compile_active
-from moneta.staging.provenance import explanation_of
-from moneta.staging.stage import proposal_digest, scope_code
-from moneta_classify.link_model import FxTrace, LineKey, LinkLine
-from moneta_classify.pipeline import classify_batch
-from moneta_classify.pipeline_types import (
-    LinkContext,
-    PipelineInput,
-    PipelineLine,
-    PipelineProposal,
-)
-from moneta_contracts.api import AllocationDraft
-from moneta_contracts.enums import TxnType
-from moneta_contracts.money import confidence_band
 
-_THRESHOLD = Decimal("0.850")
 _KIND = "reclassify_staging"
+_SECONDS = 30
+
+
+@dataclass(frozen=True)
+class _Scored:
+    """The new proposals of the pending rows of a batch."""
+
+    seen: dict[UUID, bytes | None]
+    drafts: dict[str, Drafted]
+    fees: dict[str, str]
+    version: int
 
 
 def queue_open_batches(db: DbSession, when: datetime) -> None:
@@ -38,12 +40,19 @@ def queue_open_batches(db: DbSession, when: datetime) -> None:
 
     A queued job does not register a line.
     """
+    stmt = select(ImportBatch.id).where(ImportBatch.status == "open").order_by(ImportBatch.id)
+    queue_batches(db, db.scalars(stmt).all(), when)
+    queue_lint(db, when)
+
+
+def queue_batches(db: DbSession, batch_ids: Sequence[UUID], when: datetime) -> None:
+    """Queue one refresh for each batch, for the ruleset as it is now."""
+    if not batch_ids:
+        return
     version = ruleset_version(db)
-    stmt = select(ImportBatch.id).where(ImportBatch.status == "open")
-    for batch_id in db.scalars(stmt):
+    for batch_id in batch_ids:
         payload: dict[str, object] = {"batch_id": str(batch_id), "ruleset_version": version}
         enqueue(db, _KIND, payload, when)
-    queue_lint(db, when)
 
 
 def refresh_batch(db: DbSession, batch_id: UUID) -> int | None:
@@ -61,181 +70,108 @@ def refresh_batch(db: DbSession, batch_id: UUID) -> int | None:
     account = db.get(Account, batch.account_id)
     if account is None:
         return 0
-    return _apply(db, account, _refreshable(db, batch_id))
+    return _apply(db, account, batch_id)
 
 
-def _refreshable(db: DbSession, batch_id: UUID) -> list[ImportRow]:
-    """Read the pending rows of a batch that no person has edited.
+def _pending(db: DbSession, batch_id: UUID) -> list[ImportRow]:
+    """Read the pending rows of a batch.
 
     Returns:
-        The rows as committed now.
+        The rows as committed now, in file order.
     """
-    stmt = select(ImportRow).where(
-        ImportRow.batch_id == batch_id,
-        ImportRow.status == "pending",
-        ImportRow.edited.is_(False),
+    stmt = (
+        select(ImportRow)
+        .where(ImportRow.batch_id == batch_id, ImportRow.status == "pending")
+        .order_by(ImportRow.row_no)
     )
     return list(db.scalars(stmt.execution_options(populate_existing=True)))
 
 
-def _unchanged(
-    db: DbSession, batch_id: UUID, seen: dict[UUID, bytes | None]
-) -> dict[UUID, ImportRow]:
-    """Lock the batch and keep the rows that still hold the proposal that was recomputed.
+def _apply(db: DbSession, account: Account, batch_id: UUID) -> int:
+    """Score the pending rows, then lock the batch and store what still applies.
+
+    An edited row is scored so that its fees can follow it, and it is not rewritten.
 
     Returns:
-        The rows that may be written, by id. A batch that is no longer open has none.
+        How many rows changed.
     """
+    built = of_rows(owner_of(db, account), _pending(db, batch_id))
+    if all(row.edited for row, _ in built):
+        return 0
+    scored = _score(db, built)
     batch = lock_batches(db, [batch_id]).get(batch_id)
     if batch is None or batch.status != "open":
-        return {}
-    return {
-        row.id: row
-        for row in _refreshable(db, batch_id)
-        if row.id in seen and row.proposal_hash == seen[row.id]
-    }
+        return 0
+    return _store(db, _pending(db, batch_id), scored)
 
 
-def _apply(db: DbSession, account: Account, rows: list[ImportRow]) -> int:
-    """Score the rows with the active rules and store the new proposal.
+def _score(db: DbSession, built: list[tuple[ImportRow, Subject]]) -> _Scored:
+    """Run the pipeline over the rows with the shared input. No lock is held.
 
     Returns:
-        How many rows changed. Edited rows are not in `rows`.
+        The proposals and what each row held when it was read.
     """
-    built = _lines(db, account, rows)
-    if not built:
-        return 0
+    subjects = [subject for _, subject in built]
+    carried = _carried(db, built)
+    held = {str(row.id): parent_parts(_allocations(row.proposal)) for row, _ in built if row.edited}
+    held |= {key: parent_parts(parts) for key, parts in carried.items()}
+    ready = build_input(db, subjects, held, seconds=_SECONDS)
+    targets = {str(row.id): {"parent_row_id": str(row.id)} for row, _ in built}
+    drafts, fees = draft(ready, Asked(subjects, targets, carried))
     seen = {row.id: row.proposal_hash for row, _ in built}
-    ids = [row.id for row, _ in built]
-    batch_id = built[0][0].batch_id
-    version = ruleset_version(db)
-    found = _score(db, tuple(line for _, line in built))
-    current = _unchanged(db, batch_id, seen)
+    return _Scored(seen, drafts, fees, ready.ruleset_version)
+
+
+def _carried(
+    db: DbSession, built: list[tuple[ImportRow, Subject]]
+) -> dict[str, list[dict[str, object]]]:
+    """Find the unedited rows that staged overlap rows label.
+
+    Returns:
+        The allocations, by row id.
+    """
+    free = [subject.link for row, subject in built if not row.edited]
+    wanted = [(line.value_date, line.description_norm, line.amount_minor) for line in free]
+    found = zip(free, carried_many(db, wanted), strict=True)
+    return {line.line_id: parts for line, parts in found if parts is not None}
+
+
+def _allocations(proposal: dict[str, object] | None) -> list[dict[str, object]]:
+    """Return the allocation objects stored on a proposal.
+
+    Returns:
+        The allocations, dropping anything that is not an object.
+    """
+    raw = (proposal or {}).get("allocations")
+    if not isinstance(raw, list):
+        return []
+    return [item for item in raw if isinstance(item, dict)]
+
+
+def _store(db: DbSession, rows: list[ImportRow], scored: _Scored) -> int:
+    """Write the rows that still hold what was scored, and their confirmation groups.
+
+    Returns:
+        How many proposals were rewritten.
+    """
+    current = [row for row in rows if scored.seen.get(row.id, b"") == row.proposal_hash]
+    groups = group_ids(scored.fees, {str(row.id) for row in rows})
     written = 0
-    for row_id, (_, line) in zip(ids, built, strict=True):
-        proposal = found.get(str(row_id))
-        stored = current.get(row_id)
-        if proposal is not None and stored is not None:
-            _store(db, stored, proposal, version, line)
+    for row in current:
+        row.group_id = groups.get(str(row.id))
+        if not row.edited:
+            _write(row, scored.drafts[str(row.id)], scored.version)
             written += 1
+    db.flush()
     return written
 
 
-def _lines(
-    db: DbSession, account: Account, rows: list[ImportRow]
-) -> list[tuple[ImportRow, PipelineLine]]:
-    """Pair each row that has a complete document with its pipeline line.
-
-    Returns:
-        The pairs, in the order of the rows.
-    """
-    if not rows:
-        return []
-    scope = scope_code(db, account)
-    pairs = ((row, _line(row, account, scope)) for row in rows)
-    return [(row, line) for row, line in pairs if line is not None]
-
-
-def _score(db: DbSession, lines: tuple[PipelineLine, ...]) -> dict[str, PipelineProposal]:
-    """Run the pipeline. Linkers and history are empty; rules are live.
-
-    Returns:
-        Proposals keyed by row id.
-    """
-    data = PipelineInput(
-        lines,
-        compile_active(db),
-        (),
-        None,
-        {},
-        LinkContext((), frozenset({"CARD TESTE"}), {}),
-        _THRESHOLD,
-    )
-    return {item.line_id: item for item in classify_batch(data, explain=True)}
-
-
-def _store(
-    db: DbSession,
-    row: ImportRow,
-    proposal: PipelineProposal,
-    version: int,
-    line: PipelineLine,
-) -> None:
-    """Replace the proposal and its hash. The row stays pending."""
-    allocations = [_part(part) for part in proposal.parts]
-    source = proposal.source
-    confidence = min(proposal.scope_confidence, proposal.label_confidence)
-    band = confidence_band(proposal.scope_confidence, proposal.label_confidence, _THRESHOLD)
-    default_scope = proposal.source == "fallback"
-    carried = carried_parts(
-        db,
-        line.link.value_date,
-        line.link.description_norm,
-        line.link.amount_minor,
-    )
-    if carried is not None:
-        allocations = carried
-        source = "legacy"
-        confidence = Decimal(1)
-        band = confidence_band(confidence, confidence, _THRESHOLD)
-        default_scope = False
-    row.proposal = {
-        "allocations": allocations,
-        "source": source,
-        "hash": proposal_digest(allocations).hex(),
-        "confidence": str(confidence),
-        "band": band.value,
-        "default_scope": default_scope,
-        "possible_duplicate_of": None,
-    }
-    row.explanation = explanation_of(proposal, source)
-    row.proposal_hash = proposal_digest(allocations)
+def _write(row: ImportRow, drafted: Drafted, version: int) -> None:
+    """Replace the proposal and its hash. A duplicate warning stays."""
+    warned = (row.proposal or {}).get("possible_duplicate_of")
+    row.proposal = {**drafted.proposal, "possible_duplicate_of": warned}
+    row.explanation = drafted.explanation
+    row.proposal_hash = drafted.digest
     row.proposal_ruleset_version = version
-    row.confidence = confidence
-    row.confidence_band = band.value
-
-
-def _part(part: AllocationDraft) -> dict[str, object]:
-    """Copy one draft without a model dump.
-
-    Returns:
-        The allocation object stored on the proposal.
-    """
-    item: dict[str, object] = {}
-    item["amount_minor"] = part.amount_minor
-    item["note"] = part.note
-    item["source"] = part.source.value
-    item["tags"] = list(part.tags)
-    item["scope_code"] = part.scope_code
-    item["category_code"] = part.category_code
-    item["subcategory_code"] = part.subcategory_code
-    if part.beneficiary_id is None:
-        item["beneficiary_id"] = None
-    else:
-        item["beneficiary_id"] = str(part.beneficiary_id)
-    return item
-
-
-def _line(row: ImportRow, account: Account, scope: str) -> PipelineLine | None:
-    """Build a pipeline line from a staged document.
-
-    Returns:
-        The line, or None when the document is incomplete.
-    """
-    staged = staged_of(row.parsed)
-    if staged is None:
-        return None
-    try:
-        kind = TxnType(staged.txn_type)
-    except ValueError:
-        return None
-    link = LinkLine(
-        str(row.id),
-        LineKey(str(account.id), staged.merchant),
-        staged.booked,
-        staged.description,
-        kind,
-        staged.amount,
-        FxTrace(None),
-    )
-    return PipelineLine(link, "debit" if staged.amount < 0 else "credit", account.kind, scope)
+    row.confidence = Decimal(str(drafted.proposal["confidence"]))
+    row.confidence_band = str(drafted.proposal["band"])

@@ -16,11 +16,13 @@ from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import sessionmaker
 from starlette.responses import JSONResponse, Response
 
-from moneta.auth.routes import Clock, Opener, add_auth_routes, signed_session
+from moneta.auth.routes import add_auth_routes
 from moneta.auth.service import utc_now
+from moneta.auth.signed import Clock, Opener, signed_session
 from moneta.auth.startup import check_runtime
 from moneta.auth.throttle import LoginThrottle
-from moneta.errors import finish, problem
+from moneta.errors import problem
+from moneta.http import send
 from moneta.middleware import BodyLimit, SecurityHeaders, Unhandled
 from moneta.models import AppUser
 from moneta.routes.accounts import add_account_routes
@@ -41,6 +43,7 @@ from moneta.routes.staging import add_staging_routes
 from moneta.routes.taxonomy import add_taxonomy_routes
 from moneta.routes.templates import add_template_routes
 from moneta.routes.transactions import add_transaction_routes
+from moneta.schemas.base import StatusView
 from moneta.settings import Settings
 
 _MIGRATIONS = Path(__file__).resolve().parents[3] / "api" / "migrations"
@@ -74,10 +77,10 @@ def _ready(open_db: Opener, settings: Settings, now: Clock) -> Callable[[Request
                 db.execute(text("select 1"))
                 current = _at_head(db)
         except SQLAlchemyError:
-            return problem(503, "database_unavailable", "The database is unavailable.")
+            return problem("database_unavailable")
         if not current:
-            return problem(503, "migrations_pending", "Migrations are not at head.")
-        return finish(JSONResponse({"status": "ready"}))
+            return problem("migrations_pending")
+        return send(StatusView, {"status": "ready"})
 
     return ready
 
@@ -153,7 +156,7 @@ def create_app(
     add_model_routes(app, settings, open_db, clock)
     add_report_routes(app, settings, open_db, clock)
     add_extra_report_routes(app, settings, open_db, clock)
-    app.get("/api/v1/ready")(_ready(open_db, settings, clock))
+    app.get("/api/v1/ready", response_model=StatusView)(_ready(open_db, settings, clock))
 
     _add_edge(app, settings)
 
@@ -167,6 +170,6 @@ def create_app(
         Returns:
             A problem response.
         """
-        return problem(422, "invalid_body", "The body is invalid.")
+        return problem("invalid_body")
 
     return app

@@ -1,6 +1,6 @@
 """Parser errors that carry a code and a location, never cell contents."""
 
-_CODES = frozenset({
+PARSE_CODES = frozenset({
     "unsupported_type",
     "too_large",
     "layout_unrecognized",
@@ -38,6 +38,6 @@ class SandboxError(Exception):
 
 
 def _known(code: str) -> str:
-    if code not in _CODES:
+    if code not in PARSE_CODES:
         raise ValueError("unknown parse code")
     return code

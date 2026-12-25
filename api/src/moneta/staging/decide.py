@@ -1,12 +1,28 @@
 """Decide whether a staged line is new, an exact duplicate, or only similar."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import (
+    ARRAY,
+    BigInteger,
+    BindParameter,
+    Boolean,
+    ColumnClause,
+    Date,
+    Integer,
+    Select,
+    Text,
+    and_,
+    bindparam,
+    column,
+    func,
+    select,
+)
 from sqlalchemy.orm import Session as DbSession
-from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.sql.selectable import TableValuedAlias
 
 from moneta.models import ImportBatch, ImportRow, Txn
 from moneta_contracts.statements import ParsedLine
@@ -14,6 +30,7 @@ from moneta_ingest.fingerprint import NormalizedLine
 
 _WINDOW = timedelta(days=3)
 _SIMILAR = 0.6
+_Figure = tuple[str, type[BigInteger] | type[Date] | type[Boolean], Sequence[object]]
 
 
 @dataclass(frozen=True)
@@ -39,8 +56,13 @@ def fates(
         One fate per line. An exact duplicate is skipped. A close match stays pending.
     """
     known = _Known(_ledger(db, account_id, norms), _pending(db, account_id, norms))
-    pairs = zip(lines, norms, strict=True)
-    return [_one(db, account_id, line, norm, known) for line, norm in pairs]
+    found = [_exact(norm, known) for norm in norms]
+    unmatched = [index for index, fate in enumerate(found) if fate is None]
+    close = _similar(db, account_id, [(index, lines[index], norms[index]) for index in unmatched])
+    return [
+        fate or RowFate("pending", None, None, None, close.get(index))
+        for index, fate in enumerate(found)
+    ]
 
 
 @dataclass(frozen=True)
@@ -51,17 +73,11 @@ class _Known:
     pending: dict[tuple[bytes, int], UUID]
 
 
-def _one(
-    db: DbSession,
-    account_id: UUID,
-    line: ParsedLine,
-    norm: NormalizedLine,
-    known: _Known,
-) -> RowFate:
-    """Decide one line.
+def _exact(norm: NormalizedLine, known: _Known) -> RowFate | None:
+    """Decide a line that is already stored.
 
     Returns:
-        The fate.
+        The skipped fate, or None when nothing holds the same fingerprint and rank.
     """
     key = (norm.fingerprint, norm.occurrence)
     txn_id = known.ledger.get(key)
@@ -70,7 +86,7 @@ def _one(
     row_id = known.pending.get(key)
     if row_id is not None:
         return RowFate("skipped", "duplicate", None, row_id, None)
-    return RowFate("pending", None, None, None, _similar(db, account_id, line, norm))
+    return None
 
 
 def _ledger(
@@ -127,42 +143,66 @@ def waiting_rows(account_id: UUID) -> Select[ImportRow]:
 def _similar(
     db: DbSession,
     account_id: UUID,
-    line: ParsedLine,
-    norm: NormalizedLine,
-) -> UUID | None:
-    """Find a registered line that is close but not the same fingerprint.
+    lines: list[tuple[int, ParsedLine, NormalizedLine]],
+) -> dict[int, UUID]:
+    """Find, for each line, a registered line that is close but not the same fingerprint.
+
+    A close line has the same amount, a date within three days, a similar description, and
+    a balance on exactly one side.
 
     Returns:
-        That line, when exactly one side has a balance.
+        One such line for each index that has one.
     """
-    start = line.value_date - _WINDOW
-    end = line.value_date + _WINDOW
-    stmt = select(Txn.id).where(
-        Txn.account_id == account_id,
-        Txn.amount_minor == line.amount_minor,
-        Txn.value_date >= start,
-        Txn.value_date <= end,
-        _balance_differs(line),
-        _alike(norm.description_norm),
+    if not lines:
+        return {}
+    wanted = _wanted(lines)
+    stmt = select(wanted.c.position, Txn.id).join(
+        Txn,
+        and_(
+            Txn.account_id == account_id,
+            Txn.amount_minor == wanted.c.amount,
+            Txn.value_date.between(wanted.c.first, wanted.c.last),
+            Txn.balance_after_minor.is_(None) == wanted.c.balanced,
+            func.similarity(Txn.description_norm, wanted.c.description) >= _SIMILAR,
+        ),
     )
-    return db.scalars(stmt.limit(1)).first()
+    found: dict[int, UUID] = {}
+    for position, txn_id in db.execute(stmt.order_by(wanted.c.position, Txn.id)):
+        found.setdefault(position, txn_id)
+    return found
 
 
-def _balance_differs(line: ParsedLine) -> ColumnElement[bool]:
-    """True when the registered line's balance is on the other side of missing.
-
-    Returns:
-        The SQL condition.
-    """
-    if line.balance_after_minor is None:
-        return Txn.balance_after_minor.is_not(None)
-    return Txn.balance_after_minor.is_(None)
-
-
-def _alike(description: str) -> ColumnElement[bool]:
-    """True when the trigram similarity clears the review threshold.
+def _wanted(lines: list[tuple[int, ParsedLine, NormalizedLine]]) -> TableValuedAlias:
+    """Pass the lines to the database as one table.
 
     Returns:
-        The SQL condition.
+        The table: position, amount, the first and last day, description, and whether the
+        line carries a balance.
     """
-    return func.similarity(Txn.description_norm, description) >= _SIMILAR
+    parsed = [line for _, line, _ in lines]
+    columns = (
+        ("position", Integer, [index for index, _, _ in lines]),
+        ("description", Text, [norm.description_norm for _, _, norm in lines]),
+        *_figures(parsed),
+    )
+    arrays: list[BindParameter[object]] = [
+        bindparam(name, values, ARRAY(kind)) for name, kind, values in columns
+    ]
+    named: list[ColumnClause[object]] = [column(name, kind) for name, kind, _ in columns]
+    return func.unnest(*arrays).table_valued(*named).render_derived(name="wanted")
+
+
+def _figures(
+    lines: list[ParsedLine],
+) -> tuple[_Figure, ...]:
+    """Copy the amounts, days, and balances of the lines into columns.
+
+    Returns:
+        The name, type, and values of each column.
+    """
+    return (
+        ("amount", BigInteger, [line.amount_minor for line in lines]),
+        ("first", Date, [line.value_date - _WINDOW for line in lines]),
+        ("last", Date, [line.value_date + _WINDOW for line in lines]),
+        ("balanced", Boolean, [line.balance_after_minor is not None for line in lines]),
+    )

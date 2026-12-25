@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Query, Request
 from sqlalchemy.orm import Session as DbSession
 from starlette.responses import JSONResponse, Response
 
-from moneta.errors import finish, problem
+from moneta.errors import finish, problem, title_of
 from moneta.http import Clock, Opener, commit, parse_cursor, require_user
 from moneta.settings import Settings
 from moneta.staging.bodies import BulkConfirm, ConfirmBody, ProposalEdit, SkipBody
@@ -106,7 +106,7 @@ def _add_read(app: FastAPI, settings: Settings, open_db: Opener, now: Clock) -> 
             return user
         parsed, error = parse_cursor(page.cursor)
         if error is not None:
-            return problem(422, error, "The cursor is invalid.")
+            return problem(error)
         chosen = RowFilter(
             RowQuery(page.batch_id, flags.account_ids, page.status),
             RowFlags(page.band, flags.scope_ids, flags.default_scope, flags.possible, flags.text),
@@ -226,7 +226,7 @@ def _act(
             return _problem(verdict)
         refused = commit(db)
     if refused is not None:
-        return problem(409, "conflict", "That value is already in use.")
+        return problem("conflict")
     return finish(JSONResponse(verdict.body, status_code=verdict.status))
 
 
@@ -245,7 +245,7 @@ def _problem(verdict: Verdict) -> JSONResponse:
     Returns:
         The problem response.
     """
-    title = _TITLES.get(verdict.code or "", "The request was refused.")
+    title = title_of(verdict.code or "invalid_body", "inbox")
     body = Problem(title=title, status=verdict.status, code=verdict.code or "invalid_body")
     dumped = body.model_dump()
     proposal = verdict.body.get("proposal")
@@ -265,16 +265,3 @@ def _problem(verdict: Verdict) -> JSONResponse:
         media_type="application/problem+json",
     )
     return finish(response)
-
-
-_TITLES = {
-    "not_found": "Not found.",
-    "conflict": "That row is not awaiting confirmation.",
-    "proposal_changed": "The proposal changed.",
-    "attestation_mismatch": "The attestation does not match the selected rows.",
-    "scope_required": "The account needs a default scope.",
-    "group_incomplete": "A confirmation group is decided together.",
-    "cash_account_required": "A cash account is required.",
-    "invalid_body": "The body is invalid.",
-    "invalid_cursor": "The cursor is invalid.",
-}

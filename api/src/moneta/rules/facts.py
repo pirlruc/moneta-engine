@@ -56,16 +56,25 @@ def pipeline_line(txn: Txn, kind: str, scope: str) -> PipelineLine:
     Returns:
         The line. Nothing is written.
     """
-    link = LinkLine(
+    link = link_line(txn, FxTrace(txn.original_currency))
+    return PipelineLine(link, sign_of(txn.amount_minor), kind, scope)
+
+
+def link_line(txn: Txn, fx: FxTrace) -> LinkLine:
+    """Describe a registered line to the linkers.
+
+    Returns:
+        The line.
+    """
+    return LinkLine(
         str(txn.id),
         LineKey(str(txn.account_id), txn.merchant_key),
         txn.value_date,
         txn.description_norm,
         TxnType(txn.txn_type),
         txn.amount_minor,
-        FxTrace(txn.original_currency),
+        fx,
     )
-    return PipelineLine(link, sign_of(txn.amount_minor), kind, scope)
 
 
 def staged_of(payload: dict[str, object]) -> Staged | None:
