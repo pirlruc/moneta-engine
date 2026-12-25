@@ -37,14 +37,32 @@ def history(db: DbSession, subjects: Sequence[Subject]) -> History:
     """
     if not subjects:
         return History()
-    lines = db.scalars(_newest(subjects)).all()
-    groups: defaultdict[tuple[str, str], list[Txn]] = defaultdict(list)
-    for txn in lines:
-        groups[txn.merchant_key, sign_of(txn.amount_minor)].append(txn)
+    groups = _grouped(db.scalars(_newest(subjects)).all())
     kept = [txn for found in groups.values() for txn in found[:_KEPT]]
     parts = parts_of_lines(db, [txn.id for txn in kept])
     past = tuple(_past(txn, parts[txn.id]) for txn in kept if txn.id in parts)
-    return History(past, frozenset(key for key, found in groups.items() if len(found) > _KEPT))
+    return History(past, _capped(groups))
+
+
+def _capped(groups: dict[tuple[str, str], list[Txn]]) -> frozenset[tuple[str, str]]:
+    """Name the groups that had more lines than are kept.
+
+    Returns:
+        Their merchants and signs.
+    """
+    return frozenset(key for key, found in groups.items() if len(found) > _KEPT)
+
+
+def _grouped(lines: Sequence[Txn]) -> dict[tuple[str, str], list[Txn]]:
+    """Group lines by merchant and sign, keeping their order.
+
+    Returns:
+        The groups.
+    """
+    groups: defaultdict[tuple[str, str], list[Txn]] = defaultdict(list)
+    for txn in lines:
+        groups[txn.merchant_key, sign_of(txn.amount_minor)].append(txn)
+    return groups
 
 
 def _newest(subjects: Sequence[Subject]) -> Select[Txn]:

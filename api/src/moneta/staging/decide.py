@@ -1,5 +1,6 @@
 """Decide whether a staged line is new, an exact duplicate, or only similar."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
@@ -7,7 +8,9 @@ from uuid import UUID
 from sqlalchemy import (
     ARRAY,
     BigInteger,
+    BindParameter,
     Boolean,
+    ColumnClause,
     Date,
     Integer,
     Select,
@@ -27,6 +30,7 @@ from moneta_ingest.fingerprint import NormalizedLine
 
 _WINDOW = timedelta(days=3)
 _SIMILAR = 0.6
+_Figure = tuple[str, type[BigInteger] | type[Date] | type[Boolean], Sequence[object]]
 
 
 @dataclass(frozen=True)
@@ -175,25 +179,30 @@ def _wanted(lines: list[tuple[int, ParsedLine, NormalizedLine]]) -> TableValuedA
         The table: position, amount, the first and last day, description, and whether the
         line carries a balance.
     """
-    numbers = [index for index, _, _ in lines]
     parsed = [line for _, line, _ in lines]
     columns = (
-        ("position", Integer, numbers),
-        ("amount", BigInteger, [line.amount_minor for line in parsed]),
-        ("first", Date, [line.value_date - _WINDOW for line in parsed]),
-        ("last", Date, [line.value_date + _WINDOW for line in parsed]),
+        ("position", Integer, [index for index, _, _ in lines]),
         ("description", Text, [norm.description_norm for _, _, norm in lines]),
-        ("balanced", Boolean, _balanced(parsed)),
+        *_figures(parsed),
     )
-    arrays = [bindparam(name, values, ARRAY(kind)) for name, kind, values in columns]
-    named = [column(name, kind) for name, kind, _ in columns]
+    arrays: list[BindParameter[object]] = [
+        bindparam(name, values, ARRAY(kind)) for name, kind, values in columns
+    ]
+    named: list[ColumnClause[object]] = [column(name, kind) for name, kind, _ in columns]
     return func.unnest(*arrays).table_valued(*named).render_derived(name="wanted")
 
 
-def _balanced(lines: list[ParsedLine]) -> list[bool]:
-    """Say which lines carry a balance.
+def _figures(
+    lines: list[ParsedLine],
+) -> tuple[_Figure, ...]:
+    """Copy the amounts, days, and balances of the lines into columns.
 
     Returns:
-        One flag per line.
+        The name, type, and values of each column.
     """
-    return [line.balance_after_minor is not None for line in lines]
+    return (
+        ("amount", BigInteger, [line.amount_minor for line in lines]),
+        ("first", Date, [line.value_date - _WINDOW for line in lines]),
+        ("last", Date, [line.value_date + _WINDOW for line in lines]),
+        ("balanced", Boolean, [line.balance_after_minor is not None for line in lines]),
+    )
