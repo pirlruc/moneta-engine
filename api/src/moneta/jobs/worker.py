@@ -1,50 +1,130 @@
-"""Claim one due job. Transport errors wait. Anything else is dead."""
+"""Run one claimed job. Its result is written only while the claim is still ours."""
 
+import logging
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from types import TracebackType
 from uuid import UUID
 
-from sqlalchemy import or_, select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session as DbSession
 
 from moneta.jobs.diagnostics import run_lint
+from moneta.jobs.lease import LEASE, extend, fail, finish, release
+from moneta.jobs.lease import claim as claim_job
 from moneta.jobs.memory import loaded
 from moneta.jobs.merchants import recompute
+from moneta.jobs.pulse import Pulse
 from moneta.jobs.refresh import refresh_batch
 from moneta.jobs.retrain import retrain
-from moneta.jobs.schedule import schedule_nightly
+from moneta.jobs.stop import Interrupted
 from moneta.jobs.suggest import run_suggest
 from moneta.models import Job, ModelRun
 from moneta.reading import uuid_of
 from moneta.runs.perform import perform
-from moneta.runs.prune import prune_runs
 
-_LEASE = timedelta(minutes=5)
+_LOG = logging.getLogger(__name__)
 _Act = Callable[[DbSession, Job, datetime], None]
 
 
-def run_once(db: DbSession, now: datetime, act: _Act | None = None) -> UUID | None:
-    """Schedule the nightly retrain, prune old previews, and run one due job.
+def _quiet() -> None:
+    """Nobody watches a single pass."""
+
+
+@dataclass(frozen=True)
+class Beat:
+    """How a running job renews its claim.
+
+    Attributes:
+        alive: Called after each renewal.
+        every: Seconds between renewals.
+        limit: Seconds after which a job is taken to hang, and is renewed no more.
+    """
+
+    alive: Callable[[], None] = _quiet
+    every: float = 30.0
+    limit: float = 900.0
+
+
+class _Trap:
+    """Keep what a job raised, so that the failure can be recorded. A stop passes through."""
+
+    def __init__(self) -> None:
+        """Start with nothing caught."""
+        self.error: Exception | None = None
+
+    def __enter__(self) -> "_Trap":
+        """Return the trap."""
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: TracebackType | None,
+    ) -> bool:
+        """Keep an ordinary exception.
+
+        Returns:
+            True when the exception was kept.
+        """
+        if isinstance(error, Exception):
+            self.error = error
+            return True
+        return False
+
+
+def run_once(
+    db: DbSession,
+    now: datetime,
+    act: _Act | None = None,
+    beat: Beat | None = None,
+) -> UUID | None:
+    """Claim one due job, run it, and record how it ended.
+
+    Args:
+        db: A session. It is committed: the claim, the result, and a failure are separate.
+        now: The current time.
+        act: The work. The default runs the job kind.
+        beat: How the claim is renewed.
 
     Returns:
         The job id, or None when nothing was due.
+
+    Raises:
+        Interrupted: A stop ended the job. It is queued again.
     """
-    schedule_nightly(db, now)
-    prune_runs(db, now)
-    _warmup(db, now)
-    job = _claim(db, now)
+    job = claim_job(db, now)
     if job is None:
         return None
     try:
-        (retrain_job if act is None else act)(db, job, now)
-    except OperationalError as exc:
-        return _transport(db, job.id, now, exc)
-    except ValueError:
-        _reject(job)
-        return job.id
-    _finish(job)
+        error = _work(db, job, now, retrain_job if act is None else act, beat or Beat())
+    except Interrupted:
+        release(db, job)
+        db.commit()
+        _LOG.warning("job_released id=%s kind=%s", job.id, job.kind)
+        raise
+    if error is not None:
+        code = fail(db, job, now, error)
+        db.commit()
+        _LOG.warning(
+            "job_failed id=%s kind=%s code=%s error=%s",
+            job.id,
+            job.kind,
+            code,
+            type(error).__name__,
+        )
     return job.id
+
+
+def warm_up(db: DbSession, now: datetime) -> None:
+    """Fit the active model when this process does not hold it. The session is committed."""
+    stmt = select(ModelRun.version).where(ModelRun.active.is_(True))
+    version = db.scalars(stmt).first()
+    if version is not None and not loaded(version):
+        retrain(db, now)
+    db.commit()
 
 
 def retrain_job(db: DbSession, job: Job, now: datetime) -> None:
@@ -66,6 +146,39 @@ def retrain_job(db: DbSession, job: Job, now: datetime) -> None:
         return
     message = job.kind
     raise ValueError(message)
+
+
+def _work(
+    db: DbSession,
+    job: Job,
+    now: datetime,
+    act: _Act,
+    beat: Beat,
+) -> Exception | None:
+    """Do the job while its claim is renewed, then write the result or roll it back.
+
+    Returns:
+        What the job raised, or None.
+    """
+    engine = db.get_bind().engine
+    with Pulse(lambda: _renew(engine, job, beat), beat.every, beat.limit), _Trap() as trap:
+        try:
+            act(db, job, now)
+            if finish(db, job, now):
+                db.commit()
+            else:
+                _LOG.warning("job_lost id=%s kind=%s", job.id, job.kind)
+        finally:
+            db.rollback()
+    return trap.error
+
+
+def _renew(engine: Engine, job: Job, beat: Beat) -> None:
+    """Extend the claim on a connection of its own."""
+    with DbSession(engine) as db:
+        extend(db, job, datetime.now(UTC) + LEASE)
+        db.commit()
+    beat.alive()
 
 
 def _diagnostic(db: DbSession, job: Job, now: datetime) -> bool:
@@ -97,75 +210,3 @@ def _reclassify(db: DbSession, job: Job) -> None:
         message = job.kind
         raise ValueError(message)
     refresh_batch(db, batch_id)
-
-
-def backoff(job: Job, now: datetime) -> None:
-    """Count a transport failure. The third one is dead; the earlier ones wait."""
-    job.attempts += 1
-    job.last_error_code = "transport"
-    job.locked_until = None
-    if job.attempts >= job.max_attempts:
-        job.status = "dead"
-        return
-    job.status = "queued"
-    job.run_after = now + timedelta(seconds=2**job.attempts)
-
-
-def _warmup(db: DbSession, now: datetime) -> None:
-    """Retrain when the active version is not in this process."""
-    stmt = select(ModelRun).where(ModelRun.active.is_(True))
-    active = db.scalars(stmt).first()
-    if active is None or loaded(active.version):
-        return
-    retrain(db, now)
-
-
-def _claim(db: DbSession, now: datetime) -> Job | None:
-    """Lock the next due job.
-
-    Returns:
-        The job, or None.
-    """
-    expired = (Job.status == "running") & (Job.locked_until < now)
-    stmt = (
-        select(Job)
-        .where(Job.run_after <= now, or_(Job.status == "queued", expired))
-        .order_by(Job.run_after, Job.id)
-        .limit(1)
-        .with_for_update(skip_locked=True)
-    )
-    job = db.scalars(stmt).first()
-    if job is None:
-        return None
-    job.status = "running"
-    job.locked_until = now + _LEASE
-    db.flush()
-    return job
-
-
-def _transport(db: DbSession, job_id: UUID, now: datetime, _exc: OperationalError) -> UUID:
-    """Reload the job after a dead transaction and apply the backoff.
-
-    Returns:
-        The job id.
-    """
-    db.rollback()
-    job = db.get(Job, job_id)
-    if job is not None:
-        backoff(job, now)
-    return job_id
-
-
-def _reject(job: Job) -> None:
-    """A kind this worker does not run is dead on the first attempt."""
-    job.attempts += 1
-    job.status = "dead"
-    job.last_error_code = "rejected"
-
-
-def _finish(job: Job) -> None:
-    """Mark a completed job. The attempt counts."""
-    job.attempts += 1
-    job.status = "done"
-    job.last_error_code = None
-    job.locked_until = None

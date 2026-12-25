@@ -15,7 +15,7 @@ from moneta.jobs.memory import reset_memory
 from moneta.jobs.queue import enqueue
 from moneta.jobs.retrain import _save, _Stored, _weight
 from moneta.jobs.schedule import after_confirm, schedule_nightly
-from moneta.jobs.worker import backoff, run_once
+from moneta.jobs.worker import run_once, warm_up
 from moneta.models import Job, ModelRun, Setting
 
 
@@ -53,17 +53,23 @@ def test_nightly_retrain_is_once_per_day() -> None:
 
 
 def test_a_transport_error_waits_and_then_dies() -> None:
-    """Two transport failures are retried. The third is dead."""
+    """Two lost connections are retried with a growing delay. The third is dead."""
     now = datetime(2024, 6, 3, 4, 0, tzinfo=UTC)
     with _db() as db:
-        job = enqueue(db, "retrain_model", {"reason": "manual"}, now)
-        backoff(job, now)
-        assert job.status == "queued"
-        assert job.run_after == now + timedelta(seconds=2)
-        backoff(job, now)
-        backoff(job, now)
-        assert job.status == "dead"
-        assert job.attempts == 3
+        _wipe(db)
+        job_id = enqueue(db, "retrain_model", {"reason": "manual"}, now).id
+        moment = now
+        for delay in (2, 4):
+            run_once(db, moment, _down)
+            waiting = db.get(Job, job_id)
+            assert waiting is not None
+            assert waiting.status == "queued"
+            assert waiting.run_after == moment + timedelta(seconds=delay)
+            moment = waiting.run_after
+        run_once(db, moment, _down)
+        dead = db.get(Job, job_id)
+        assert dead is not None
+        assert (dead.status, dead.attempts, dead.finished_at) == ("dead", 3, moment)
         _wipe(db)
 
 
@@ -170,7 +176,7 @@ def test_a_blank_counter_and_a_zero_count_are_harmless() -> None:
 
 
 def test_an_active_model_missing_from_memory_is_rebuilt() -> None:
-    """Startup retrains when the active version is not in this process."""
+    """The worker retrains at start when the active version is not in this process."""
     now = datetime(2024, 6, 11, 4, tzinfo=UTC)
     with _db() as db:
         _wipe(db)
@@ -186,20 +192,9 @@ def test_an_active_model_missing_from_memory_is_rebuilt() -> None:
         )
         db.flush()
         reset_memory()
-        assert run_once(db, now) is None
+        warm_up(db, now)
         db.execute(delete(ModelRun).where(ModelRun.version == "v-warm"))
         _wipe(db)
-
-
-def test_a_rolled_back_claim_with_no_row_stops() -> None:
-    """A transport error before the job is committed has nothing to retry."""
-    now = datetime(2024, 6, 12, 4, tzinfo=UTC)
-    with _db() as db:
-        _wipe(db)
-        job = enqueue(db, "retrain_model", {"reason": "manual"}, now)
-        job_id = job.id
-        run_once(db, now, _down)
-        assert db.get(Job, job_id) is None
 
 
 def test_worker_is_the_only_command() -> None:
@@ -258,7 +253,11 @@ def _wipe(db: Session) -> None:
             ))
         )
     )
-    db.execute(delete(Setting).where(Setting.key == "confirmations_since_retrain"))
+    db.execute(
+        delete(Setting).where(
+            Setting.key.in_(("confirmations_since_retrain", "worker.nightly_last"))
+        )
+    )
     db.flush()
 
 
