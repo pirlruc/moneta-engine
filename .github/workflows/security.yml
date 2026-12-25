@@ -50,6 +50,7 @@ jobs:
   published-image:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     permissions:
+      actions: read
       contents: read
       packages: read
       security-events: write

@@ -37,17 +37,19 @@ def coded(code: str) -> JSONResponse:
     return problem(status, code, title)
 
 
-def problem(status: int, code: str, title: str) -> JSONResponse:
-    """Build an RFC 9457 response.
+def problem(status: int, code: str, title: str, *, retry_after: int | None = None) -> JSONResponse:
+    """Build an RFC 9457 response. `retry_after` is in seconds.
 
     Returns:
         A JSON response with media type application/problem+json.
     """
     body = Problem(type="about:blank", title=title, status=status, code=code)
+    headers = None if retry_after is None else {"retry-after": str(retry_after)}
     return finish(
         JSONResponse(
             body.model_dump(),
             status_code=status,
+            headers=headers,
             media_type="application/problem+json",
         )
     )

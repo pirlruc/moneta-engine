@@ -99,6 +99,23 @@ def test_bank_tokens_drop_out_of_the_key() -> None:
     assert reference is None
 
 
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        ("LOJA S.A.", "LOJA"),
+        ("LOJA SA LDA", "LOJA"),
+        ("LOJA UNIPESSOAL RESTO DA LINHA", "LOJA"),
+        ("LOJA LDA NORTE", "LOJA LDA NORTE"),
+        ("LOJA SAL", "LOJA SAL"),
+        ("LDA", "LDA"),
+        ("LOJA" + " UNIPESSOAL" * 5000, "LOJA"),
+    ],
+)
+def test_only_a_legal_form_at_the_end_is_dropped(text: str, key: str) -> None:
+    """The first token is a name, and a legal form in the middle belongs to the name."""
+    assert merchant_key(text, TxnType.OTHER, -1) == (key, None)
+
+
 def test_a_later_prefix_of_the_same_type_is_removed() -> None:
     """A refund matched by the second prefix still drops that prefix."""
     key, reference = merchant_key("ANUL. LOJA", TxnType.REFUND, -1)

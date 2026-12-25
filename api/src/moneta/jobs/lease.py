@@ -131,7 +131,7 @@ def fail(db: DbSession, job: Job, now: datetime, error: Exception) -> str:
         db,
         job,
         status="queued",
-        run_after=now + timedelta(seconds=2**job.attempts),
+        run_after=now + timedelta(seconds=1 << job.attempts),
         locked_until=None,
         last_error_code="transport",
         # A newer job may wait under this key, and only one queued row may have it.
