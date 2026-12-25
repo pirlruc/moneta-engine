@@ -2,7 +2,7 @@
 
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 from uuid import UUID
@@ -13,7 +13,8 @@ from moneta.auth.service import find_user
 from moneta.migration.apply import apply_book
 from moneta.migration.counts import ApplyCounts
 from moneta.migration.dry_run import Outcome, dry_run
-from moneta_contracts.legacy import LegacyAnomaly, LegacyWorkbook
+from moneta.migration.tally import table_lines
+from moneta_contracts.legacy import LegacyWorkbook
 from moneta_ingest.errors import ParseError
 from moneta_ingest.legacy_workbook import read
 
@@ -27,6 +28,8 @@ class _Parsed:
     members: dict[str, str]
     apply: bool
     user: str | None
+    children: tuple[str, ...] = ()
+    show_names: bool = False
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,8 @@ class _Step:
     cutoff: date | None = None
     apply: bool = False
     user: str | None = None
+    child: str | None = None
+    show_names: bool = False
 
 
 @dataclass(frozen=True)
@@ -53,11 +58,14 @@ def migrate(argv: Sequence[str], db: DbSession, now: datetime) -> int:
 
     A dry run writes scopes and unapplied mappings only. `--apply` also
     registers `legacy` lines for the named user and stages later rows. An
-    unknown category, scope, or user returns 4 and writes nothing.
+    unknown category, scope, or user returns 4 and writes nothing. The output
+    holds counts, codes, and layout names. `--show-names` also prints the
+    unknown names, and `--child` names a child category, once for each child.
 
     Returns:
-        Zero when the run was stored, 2 for a bad command, or 4 when a name
-        is not in the taxonomy or the user is missing.
+        Zero when the run was stored, 2 for a bad command or a sheet that
+        cannot be read, or 4 when a name is not in the taxonomy or the user is
+        missing.
     """
     parsed = _args(argv)
     if parsed is None:
@@ -67,12 +75,15 @@ def migrate(argv: Sequence[str], db: DbSession, now: datetime) -> int:
         return actor.code
     try:
         book = read(parsed.path)
-    except (ParseError, OSError):
+    except ParseError as error:
+        print(" ".join(filter(None, (error.code, error.column))), file=sys.stderr)
         return 2
-    outcome = dry_run(db, book, parsed.members, parsed.cutoff)
+    except OSError:
+        return 2
+    outcome = dry_run(db, book, parsed.members, parsed.cutoff, parsed.children)
     if outcome.code is not None:
         db.rollback()
-        _refuse(outcome)
+        _refuse(outcome, parsed.show_names)
         return 4
     _store(db, _Saved(book, parsed, outcome, actor.user_id, now))
     return 0
@@ -89,7 +100,7 @@ def _args(argv: Sequence[str]) -> _Parsed | None:
     parsed = _options(argv[1:])
     if parsed is None:
         return None
-    return _Parsed(Path(argv[0]), parsed.cutoff, parsed.members, parsed.apply, parsed.user)
+    return replace(parsed, path=Path(argv[0]))
 
 
 def _options(argv: Sequence[str]) -> _Parsed | None:
@@ -98,23 +109,45 @@ def _options(argv: Sequence[str]) -> _Parsed | None:
     Returns:
         The flags, or None when a flag is not valid. The path is empty.
     """
-    cutoff: date | None = None
     members: dict[str, str] = {}
-    apply = False
-    user: str | None = None
+    steps: list[_Step] = []
     index = 0
     while index < len(argv):
         taken = _take(argv, index, members)
         if taken is None:
             return None
-        if taken.cutoff is not None:
-            cutoff = taken.cutoff
-        if taken.apply:
-            apply = True
-        if taken.user is not None:
-            user = taken.user
+        steps.append(taken)
         index += taken.steps
-    return _Parsed(Path(), cutoff, members, apply, user)
+    return _gathered(steps, members)
+
+
+def _gathered(steps: Sequence[_Step], members: dict[str, str]) -> _Parsed:
+    """Combine the flags. A repeated value flag keeps the last, except `--child`.
+
+    Returns:
+        The flags, with an empty path.
+    """
+    cutoff, user = _latest(steps)
+    return _Parsed(
+        Path(),
+        cutoff,
+        members,
+        any(step.apply for step in steps),
+        user,
+        tuple(step.child for step in steps if step.child),
+        any(step.show_names for step in steps),
+    )
+
+
+def _latest(steps: Sequence[_Step]) -> tuple[date | None, str | None]:
+    """Return the last cutoff and the last user given.
+
+    Returns:
+        Both, each None when its flag was absent.
+    """
+    cutoffs = [step.cutoff for step in steps if step.cutoff]
+    users = [step.user for step in steps if step.user]
+    return next(reversed(cutoffs), None), next(reversed(users), None)
 
 
 def _take(argv: Sequence[str], index: int, members: dict[str, str]) -> _Step | None:
@@ -126,6 +159,8 @@ def _take(argv: Sequence[str], index: int, members: dict[str, str]) -> _Step | N
     flag = argv[index]
     if flag in {"--dry-run", "--apply"}:
         return _Step(1, apply=flag == "--apply")
+    if flag == "--show-names":
+        return _Step(1, show_names=True)
     if index + 1 >= len(argv):
         return None
     return _value(flag, argv[index + 1], members)
@@ -141,20 +176,22 @@ def _value(flag: str, value: str, members: dict[str, str]) -> _Step | None:
         return _cutoff(value)
     if flag == "--member":
         return _Step(2) if _member(value, members) else None
-    if flag == "--user":
-        return _user_step(value)
+    if flag in {"--user", "--child"}:
+        return _named(flag, value)
     return None
 
 
-def _user_step(value: str) -> _Step | None:
-    """Read a confirming username.
+def _named(flag: str, value: str) -> _Step | None:
+    """Read a username or a child category.
 
     Returns:
         The step, or None when the name is blank.
     """
     if not value.strip():
         return None
-    return _Step(2, user=value)
+    if flag == "--user":
+        return _Step(2, user=value)
+    return _Step(2, child=value)
 
 
 def _cutoff(value: str) -> _Step | None:
@@ -215,21 +252,23 @@ def _store(db: DbSession, saved: _Saved) -> None:
     """Commit a dry run, or register lines and then commit."""
     if saved.user_id is None:
         db.commit()
-        _report(saved.outcome, saved.book.anomalies)
+        _report(saved.outcome, saved.book)
         return
     counts = apply_book(db, saved.book, saved.parsed.cutoff, saved.user_id, saved.now)
     db.commit()
-    _report(saved.outcome, saved.book.anomalies)
+    _report(saved.outcome, saved.book)
     _applied(counts)
 
 
-def _report(outcome: Outcome, anomalies: Sequence[LegacyAnomaly]) -> None:
-    """Print counts and anomaly locations. Cell text is not printed."""
+def _report(outcome: Outcome, book: LegacyWorkbook) -> None:
+    """Print counts and row numbers. Cell text and amounts are not printed."""
     print(f"scopes {outcome.scopes}")
     print(f"labels {outcome.labels}")
     print(f"anomalies {outcome.anomalies}")
     print(f"held_back {outcome.held_back}")
-    for item in anomalies:
+    for line in table_lines(book):
+        print(line)
+    for item in book.anomalies:
         print(f"anomaly {item.table} {item.row}")
 
 
@@ -241,7 +280,9 @@ def _applied(counts: ApplyCounts) -> None:
     print(f"unlinked {counts.unlinked}")
 
 
-def _refuse(outcome: Outcome) -> None:
-    """Print the names that blocked the run."""
-    for name in outcome.names:
-        print(f"{outcome.code} {name}", file=sys.stderr)
+def _refuse(outcome: Outcome, show_names: bool) -> None:
+    """Print how many names blocked the run, and the names only when asked."""
+    print(f"{outcome.code} {len(outcome.names)}", file=sys.stderr)
+    if show_names:
+        for name in outcome.names:
+            print(f"{outcome.code} {name}", file=sys.stderr)

@@ -16,8 +16,7 @@ from moneta_contracts.legacy import (
     LegacySpendRow,
     LegacyWorkbook,
 )
-from moneta_ingest.legacy_workbook import conta_titles, levantamento_titles
-from moneta_ingest.synthetic_legacy import render
+from moneta_ingest.synthetic_legacy import bank_sheet, cash_row, cash_sheet, render
 
 pytest_plugins = ("legacy_support",)
 
@@ -60,15 +59,16 @@ def test_names_map_onto_columns() -> None:
     assert classify("Outra") is None
 
 
-def test_two_adults_split_evenly_and_unscoped_rows_stay_out() -> None:
-    """A bank row with no scope is skipped. Cash rows are counted, not added."""
+def test_two_adults_split_evenly_and_cash_rows_count() -> None:
+    """A bank row with no scope is skipped. A cash row is spending of its scope."""
     book = _book()
     parts, unscoped = parts_of(book)
     assert share_bp(tuple(book.scopes)) == 0
     assert share_bp(("Isolada - A", "Isolada - B")) == 5000
     assert personal_scopes(book) == ("Isolada - A",)
-    assert unscoped == 1
-    assert len(parts) == 2
+    assert unscoped == 0
+    assert len(parts) == 3
+    assert parts[-1].amount_minor == -100
     assert parts[0].code == "casa"
 
 
@@ -82,7 +82,7 @@ def test_the_command_prints_totals_without_descriptions(
     path.write_bytes(_bytes())
     assert main(("parity-report", str(path)), session, _NOW) == 0
     text = capsys.readouterr().out
-    assert "joint corrected casa 2024-01 1000" in text
+    assert "joint corrected casa 2024-01 1100" in text
     assert "COMPRA" not in text
     assert "Isolada" not in text
     assert main(("parity-report",), session, _NOW) == 2
@@ -153,8 +153,9 @@ def _cash() -> LegacySpendRow:
     return LegacySpendRow(
         row_no=1,
         booking_date=_JAN,
+        value_date=_JAN,
         description="COMPRA LOJA TESTE",
-        amount_minor=-100,
+        amount_minor=100,
         category="Despesas Casa",
     )
 
@@ -166,9 +167,5 @@ def _bytes() -> bytes:
         The xlsx bytes.
     """
     bank = ("02-01-2024", "02-01-2024", "COMPRA LOJA TESTE", -10, "Conjunta", "Despesas Casa", None)
-    cash = ("05-01-2024", "COMPRA LOJA TESTE", 1, "Despesas Casa")
-    sheets = (
-        ("Conta", conta_titles(), (bank,)),
-        ("Levantamento", levantamento_titles(), (cash,)),
-    )
+    sheets = (bank_sheet((bank,)), cash_sheet((cash_row(amount=1),)))
     return render(sheets)

@@ -103,17 +103,10 @@ def test_category_names_skip_a_blank_spend_category() -> None:
     assert category_names(book) == ("Despesas Carro", "Despesas Casa")
 
 
-def test_an_account_route_is_not_a_category() -> None:
-    """A Cetelem or Plutus cash label routes an account and is not a taxonomy name."""
-    book = _book(
-        levantamento=(
-            _spend("Cetelem - 01"),
-            _spend("Plutus - 01"),
-            _spend("Despesas Casa"),
-        ),
-        cartao=(),
-    )
-    assert category_names(book) == ("Despesas Casa",)
+def test_a_category_of_a_cash_row_is_checked() -> None:
+    """The category column of the withdrawal table holds taxonomy names."""
+    book = _book(levantamento=(_spend("Despesas Fantasma"),), cartao=())
+    assert category_names(book) == ("Despesas Casa", "Despesas Fantasma")
 
 
 def test_empty_spend_tables_add_no_category() -> None:
@@ -188,6 +181,7 @@ def _spend(category: str | None) -> LegacySpendRow:
     return LegacySpendRow(
         row_no=1,
         booking_date=date(2024, 1, 5),
+        value_date=date(2024, 1, 5),
         description="COMPRA LOJA TESTE",
         amount_minor=-150,
         category=category,

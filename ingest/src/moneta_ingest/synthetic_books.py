@@ -87,7 +87,7 @@ def _one(
     *,
     description: object = "COMPRA LOJA TESTE",
     currency: str = "EUR",
-    original: str = "",
+    original: str = "-",
     booking: str = "02-01-2024",
 ) -> bytes:
     """Build a workbook with one movement.
@@ -95,7 +95,7 @@ def _one(
     Returns:
         The workbook bytes.
     """
-    row = [booking, "02-01-2024", description, original, amount, currency, "", "", ""]
+    row = [booking, "02-01-2024", description, original, amount, currency, "", "-", "-"]
     return _workbook([row])
 
 
@@ -129,7 +129,7 @@ def _sample() -> bytes:
         The workbook bytes.
     """
     return _workbook([
-        ["02-01-2024", "02-01-2024", "COMPRA LOJA TESTE", "", "-10,50", "EUR", "89,50", "", ""],
+        ["02-01-2024", "02-01-2024", "COMPRA LOJA TESTE", "-", "-10,50", "EUR", "89,50", "-", "-"],
         [
             "03-01-2024",
             "03-01-2024",
@@ -141,7 +141,7 @@ def _sample() -> bytes:
             "1,10 (USD/EUR)",
             "03-01-2024",
         ],
-        ["04-01-2024", "04-01-2024", "COMPRA LOJA TESTE", "", "-1,00", "EUR", "80,00", "", ""],
+        ["04-01-2024", "04-01-2024", "COMPRA LOJA TESTE", "-", "-1,00", "EUR", "80,00", "-", "-"],
         ["", "", "IGNORE", "", "", "", "", "", ""],
-        ["05-01-2024", "05-01-2024", "COMPRA DEPOIS", "", "-1,00", "EUR", "79,00", "", ""],
+        ["05-01-2024", "05-01-2024", "COMPRA DEPOIS", "-", "-1,00", "EUR", "79,00", "-", "-"],
     ])

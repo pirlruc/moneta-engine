@@ -1,7 +1,7 @@
 """Process entry for the image. No command registers a line that a person did not confirm.
 
 Each command is loaded when it is asked for, so `worker --check` starts without the model
-libraries and `parity-report` without a database.
+libraries, and `parity-report` and `legacy-check` without a database.
 """
 
 import sys
@@ -23,6 +23,7 @@ _MODULES = {
     "user": "users",
     "migrate-legacy": "legacy",
     "parity-report": "parity",
+    "legacy-check": "legacy_check",
 }
 _USAGE = """usage: moneta COMMAND
   serve
@@ -30,6 +31,8 @@ _USAGE = """usage: moneta COMMAND
   db upgrade|check
   user create|disable|reset-password USERNAME
   migrate-legacy WORKBOOK [--apply --user NAME] [--cutoff DATE] [--member LABEL=NAME]
+                 [--child CATEGORY] [--show-names]
+  legacy-check WORKBOOK
   parity-report WORKBOOK"""
 
 Launch = Callable[..., object]

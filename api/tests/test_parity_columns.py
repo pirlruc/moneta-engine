@@ -9,10 +9,10 @@ from moneta_ingest.legacy_grid import Grid
 
 def test_a_short_or_blank_grid_adds_no_column() -> None:
     """A missing month, a short row, or a bad amount is not a column."""
-    blank = Grid((("Ano-Mês", "Casa"),))
-    short_month = Grid((("Casa", "Ano-Mês"), (10,)))
-    bad_amount = Grid((("Ano-Mês", "Casa"), (date(2024, 1, 31), "nope")))
-    short_row = Grid((("Ano-Mês", "Casa"), (date(2024, 1, 31),)))
+    blank = Grid("g", (("Ano-Mês", "Casa"),))
+    short_month = Grid("g", (("Casa", "Ano-Mês"), (10,)))
+    bad_amount = Grid("g", (("Ano-Mês", "Casa"), (date(2024, 1, 31), "nope")))
+    short_row = Grid("g", (("Ano-Mês", "Casa"), (date(2024, 1, 31),)))
     assert cached_lines((), (blank, short_month, bad_amount, short_row)) == ("cached unknown 0",)
 
 

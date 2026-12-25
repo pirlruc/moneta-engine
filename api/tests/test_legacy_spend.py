@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 from legacy_support import line
 from moneta.auth.passwords import hash_password
 from moneta.cli import main
+from moneta.migration.apply import apply_book
+from moneta.migration.dry_run import dry_run
 from moneta.models import (
     Account,
     AppUser,
@@ -20,15 +22,18 @@ from moneta.models import (
     Txn,
     TxnLink,
 )
-from moneta_ingest.legacy_workbook import (
-    adjustment_titles,
-    ajuda_titles,
-    cartao_titles,
-    cashback_titles,
-    conta_titles,
-    levantamento_titles,
+from moneta_contracts.legacy import LegacyAdjustment
+from moneta_ingest.legacy_workbook import read
+from moneta_ingest.synthetic_legacy import (
+    bank_sheet,
+    card_row,
+    card_sheet,
+    cash_row,
+    cash_sheet,
+    cashback_sheet,
+    render,
+    scope_sheet,
 )
-from moneta_ingest.synthetic_legacy import render
 
 pytest_plugins = ("legacy_support",)
 
@@ -54,46 +59,60 @@ def _user(db: Session) -> AppUser:
 
 
 def _book() -> bytes:
-    """Return a workbook with cash, card, cashback, and adjustment rows.
+    """Return a workbook with cash, card, and cashback rows.
 
     Returns:
         The xlsx bytes.
     """
     bank = (line(None, category="Despesas Cartão Crédito"),)
     cash = (
-        ("05-01-2024", "COMPRA LOJA TESTE", 10, "Cetelem - 01"),
-        ("05-01-2024", "COMPRA LOJA CASA", -2, "Despesas Casa"),
-        ("05-01-2024", "COMPRA LOJA TESTE", 3, "Plutus - 01"),
+        cash_row("Cetelem - COMPRA LOJA TESTE"),
+        cash_row("COMPRA LOJA CASA", 2),
+        cash_row("Plutus - COMPRA LOJA TESTE", 3),
     )
     cards = (
-        ("06-01-2024", "COMPRA LOJA TESTE", -1.5, "Despesas Casa", "03-01-2024"),
-        ("06-01-2024", "COMPRA LOJA CASA", -1, "Despesas Casa", "03-01-2024"),
-        ("08-01-2024", "COMPRA LOJA TESTE", -1, "Despesas Casa", "08-01-2024"),
-        ("06-01-2024", "COMPRA LOJA TESTE", -1, "Despesas Casa", None),
-        ("06-01-2024", "COMPRA LOJA TESTE", -1, None, "03-01-2024"),
+        card_row(1.5, settled="03-01-2024"),
+        card_row(1, settled="03-01-2024", description="COMPRA LOJA CASA"),
+        card_row(1, settled="08-01-2024"),
+        card_row(1, settled=None),
+        card_row(1, settled="03-01-2024", category=None),
     )
-    rewards = (
-        ("05-01-2024", "COMPRA LOJA TESTE", -10, 0.30, "Cetelem"),
-        ("05-01-2024", "COMPRA LOJA CASA", -2, 0.10, "Outro"),
-        ("05-01-2024", "COMPRA LOJA TESTE", -1, 0.05, "Cetelem"),
+    cetelem = (
+        ("05-01-2024", "COMPRA LOJA TESTE", -10, 0.30),
+        ("05-01-2024", "COMPRA LOJA TESTE", -1, 0.05),
+        ("05-01-2024", "COMPRA LOJA TESTE", -1, 0.05),
     )
-    adjustments = (
-        ("Ajuste teste", 5, "09-01-2024"),
-        ("Rendimento teste", 2, None),
-    )
+    curve = (("05-01-2024", "COMPRA LOJA CASA", 0.1, "X"),)
+    plutus = (("05-01-2024", "COMPRA LOJA CASA", -2, 0.02, 0.05, 5),)
     ajuda = (
         ("Conjunta", "01-06-2024"),
         ("Isolada - Fixturea", None),
         ("Isolada - Fixtureb", None),
     )
     return render((
-        ("Conta", conta_titles(), bank),
-        ("Levantamento", levantamento_titles(), cash),
-        ("Cartao", cartao_titles(), cards),
-        ("Cashback", cashback_titles(), rewards),
-        ("Ajuste", adjustment_titles(), adjustments),
-        ("Ajuda", ajuda_titles(), ajuda),
+        bank_sheet(bank),
+        cash_sheet(cash),
+        card_sheet(cards),
+        cashback_sheet(cetelem, curve, plutus),
+        scope_sheet(ajuda),
     ))
+
+
+def _adjusted(db: Session, user: AppUser, book: bytes, *, apply: bool = True) -> None:
+    """Apply a workbook to which one dated and one undated adjustment are added.
+
+    No sheet gives a dated adjustment yet, so the rows are built here.
+    """
+    rows = [
+        LegacyAdjustment(
+            row_no=1, label="Ajuste teste", amount_minor=500, booking_date=date(2024, 1, 9)
+        ),
+        LegacyAdjustment(row_no=2, label="Rendimento teste", amount_minor=200),
+    ]
+    found = read(book).model_copy(update={"adjustments": rows})
+    dry_run(db, found, {}, None)
+    if apply:
+        apply_book(db, found, None, user.id, _CLOCK)
 
 
 def _amount(db: Session, name: str, user: AppUser) -> int:
@@ -148,7 +167,7 @@ def test_cashback_links_only_the_matching_cetelem_line(session: Session, tmp_pat
     main(("migrate-legacy", str(path), "--apply", "--user", _USER), session, _CLOCK)
     main(("migrate-legacy", str(path), "--apply", "--user", _USER), session, _CLOCK)
     live = session.scalars(select(CashbackProgram).where(CashbackProgram.code == "cetelem")).one()
-    other = session.scalars(select(CashbackProgram).where(CashbackProgram.code == "outro")).one()
+    other = session.scalars(select(CashbackProgram).where(CashbackProgram.code == "curve")).one()
     linked = session.scalar(
         select(func.count())
         .select_from(CashbackEntry)
@@ -157,15 +176,17 @@ def test_cashback_links_only_the_matching_cetelem_line(session: Session, tmp_pat
     assert live.active is True
     assert other.active is False
     assert linked == 1
+    stored = session.scalar(
+        select(func.count()).select_from(CashbackEntry).where(CashbackEntry.program_id == live.id)
+    )
+    assert stored == 3
 
 
-def test_two_adults_store_a_settlement_and_a_reference(session: Session, tmp_path: Path) -> None:
+def test_two_adults_store_a_settlement_and_a_reference(session: Session) -> None:
     """A dated label is a settlement. An undated label uses the sheet start."""
-    _user(session)
-    path = tmp_path / "book.xlsx"
-    path.write_bytes(_book())
-    main(("migrate-legacy", str(path), "--apply", "--user", _USER), session, _CLOCK)
-    main(("migrate-legacy", str(path), "--apply", "--user", _USER), session, _CLOCK)
+    user = _user(session)
+    _adjusted(session, user, _book())
+    _adjusted(session, user, _book())
     settlement = session.scalars(
         select(SettlementAdjustment).where(SettlementAdjustment.label == "Ajuste teste")
     ).one()
@@ -178,26 +199,10 @@ def test_two_adults_store_a_settlement_and_a_reference(session: Session, tmp_pat
     assert income.valid_from == date(2024, 6, 1)
 
 
-def test_one_adult_skips_the_settlement_and_uses_the_epoch(
-    session: Session,
-    tmp_path: Path,
-) -> None:
+def test_one_adult_skips_the_settlement_and_uses_the_epoch(session: Session) -> None:
     """Without two personal members a dated label is skipped and income starts at the epoch."""
-    _user(session)
-    path = tmp_path / "book.xlsx"
-    path.write_bytes(
-        render((
-            (
-                "Ajuste",
-                adjustment_titles(),
-                (
-                    ("Ajuste teste", 4, "09-01-2024"),
-                    ("Rendimento teste", 2, None),
-                ),
-            ),
-        ))
-    )
-    code = main(("migrate-legacy", str(path), "--apply", "--user", _USER), session, _CLOCK)
+    user = _user(session)
+    _adjusted(session, user, render((cash_sheet((cash_row(),)),)))
     stored = session.scalar(
         select(func.count())
         .select_from(SettlementAdjustment)
@@ -206,7 +211,6 @@ def test_one_adult_skips_the_settlement_and_uses_the_epoch(
     income = session.scalars(
         select(ReferenceIncome).where(ReferenceIncome.label == "Rendimento teste")
     ).one()
-    assert code == 0
     assert stored == 0
     assert income.valid_from == date(2000, 1, 1)
 
@@ -215,18 +219,8 @@ def test_a_later_withdrawal_is_staged(session: Session, tmp_path: Path) -> None:
     """A withdrawal after the cutoff is staged and a second apply does not repeat it."""
     user = _user(session)
     path = tmp_path / "book.xlsx"
-    path.write_bytes(
-        render((
-            (
-                "Levantamento",
-                levantamento_titles(),
-                (
-                    ("03-01-2024", "COMPRA LOJA TESTE", 1, "Despesas Casa"),
-                    ("05-01-2024", "COMPRA LOJA TESTE", 1, "Despesas Casa"),
-                ),
-            ),
-        ))
-    )
+    rows = tuple(cash_row(amount=1, booking=day) for day in ("03-01-2024", "05-01-2024"))
+    path.write_bytes(render((cash_sheet(rows),)))
     argv = ("migrate-legacy", str(path), "--cutoff", "2024-01-03", "--apply", "--user", _USER)
     main(argv, session, _CLOCK)
     main(argv, session, _CLOCK)

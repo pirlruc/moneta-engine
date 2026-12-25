@@ -66,6 +66,15 @@ def column_code(name: str) -> str | None:
     return None
 
 
+def standard(name: str) -> bool:
+    """Return whether the seeded taxonomy has this legacy category name.
+
+    Returns:
+        True for a seeded name.
+    """
+    return name in _COLUMNS
+
+
 def classify(name: str) -> Kind | None:
     """Return the column for a legacy category name.
 

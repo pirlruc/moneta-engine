@@ -51,8 +51,10 @@ def test_the_command_prints_counts_and_anomaly_rows(
     )
     out = capsys.readouterr().out
     assert code == 0
-    assert "held_back 2\n" in out
-    assert "anomaly conta " in out
+    assert "held_back 3\n" in out
+    assert "table tbConta 3\n" in out
+    assert "code tbConta Montante bad_amount 1\n" in out
+    assert "anomaly tbConta " in out
     assert "COMPRA" not in out
 
 
@@ -84,5 +86,5 @@ def test_an_unknown_category_is_printed_and_stored_nowhere(
     code = main(("migrate-legacy", str(path)), session, _CLOCK)
     err = capsys.readouterr().err
     assert code == 4
-    assert err == "unknown_category Despesas Fantasma\n"
+    assert err == "unknown_category 1\n"
     assert ledger_ids(session) == before

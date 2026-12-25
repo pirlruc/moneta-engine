@@ -1,84 +1,94 @@
 """Cell failures for the legacy reader. Every value is synthetic."""
 
+from collections.abc import Callable
 from datetime import date
 
-from moneta_contracts.legacy import LegacyAdjustment, LegacyAnomaly, LegacySpendRow
+import pytest
+
+from moneta_contracts.legacy import LegacyAnomaly
+from moneta_ingest.legacy_layout import CARTAO, CONTA, LEVANTAMENTO
 from moneta_ingest.legacy_rows import (
-    adjustment_row,
-    cashback_row,
+    Cells,
+    Skip,
+    as_day,
+    as_money,
+    cartao_row,
     conta_row,
-    read_day,
-    read_money,
-    spend_row,
+    levantamento_row,
 )
 from moneta_ingest.legacy_workbook import read
-from moneta_ingest.synthetic_legacy import scope_edges
-
-_DAY = "02-01-2024"
+from moneta_ingest.synthetic_legacy import bank_row, card_row, cash_row, scope_edges
 
 
-def test_numbers_dates_and_blank_text_fail_closed() -> None:
-    """A bool, an overflow serial, and a blank day are anomalies."""
-    assert _code(read_money(True, "conta", 3)) == "bad_amount"
-    assert _code(read_money("", "conta", 3)) == "bad_amount"
-    assert _code(read_day(1e20, "conta", 3)) == "bad_date"
-    assert _code(read_day(True, "conta", 3)) == "bad_date"
-    assert _code(read_day("  ", "conta", 3)) == "bad_date"
-    assert read_day(date(2024, 1, 2), "conta", 3) == date(2024, 1, 2)
-    assert read_day(45293, "conta", 3) == date(2024, 1, 2)
+def test_an_amount_is_a_whole_number_of_cents() -> None:
+    """Binary noise is dropped, and a bool or a longer fraction is refused."""
+    assert as_money(True) is None
+    assert as_money("") is None
+    assert as_money(1.005) is None
+    assert as_money(12.300000000000001) == 1230
+    assert as_money("9.999,99") == 999999
 
 
-def test_spend_rows_stop_at_the_first_bad_cell() -> None:
-    """Cash and card rows report the first bad cell and keep a blank settlement."""
-    bad_day = spend_row(
-        ("nope", "COMPRA LOJA TESTE", 1, "Casa"),
-        3,
-        "levantamento",
-        with_settlement=False,
-    )
-    empty = spend_row((_DAY, "", 1, "Casa"), 3, "levantamento", with_settlement=False)
-    bad_amount = (_DAY, "COMPRA LOJA TESTE", "nope", "Casa")
-    long_category = (_DAY, "COMPRA LOJA TESTE", 1, "A" * 501)
-    card = (_DAY, "COMPRA LOJA TESTE", 1, "Casa", "nope")
-    blank = (_DAY, "COMPRA LOJA TESTE", 1, None, "  ")
-    assert _code(bad_day) == "bad_date"
-    assert _code(empty) == "incomplete"
-    assert _code(spend_row(bad_amount, 3, "x", with_settlement=False)) == "bad_amount"
-    assert _code(spend_row(long_category, 3, "levantamento", with_settlement=False)) == "incomplete"
-    assert _code(spend_row(card, 3, "cartao", with_settlement=True)) == "bad_date"
-    assert _settlement(spend_row(blank, 3, "cartao", with_settlement=True)) is None
+def test_a_day_is_text_a_serial_or_a_date() -> None:
+    """A bool, an overflow serial, and a blank cell are not days."""
+    assert as_day(1e20) is None
+    assert as_day(True) is None
+    assert as_day("  ") is None
+    assert as_day({}) is None
+    assert as_day(date(2024, 1, 2)) == date(2024, 1, 2)
+    assert as_day(45293) == date(2024, 1, 2)
 
 
-def test_cashback_rows_stop_at_the_first_bad_cell() -> None:
-    """Cashback rows report the first bad cell."""
-    assert _code(cashback_row(("nope", "COMPRA LOJA TESTE", 1, 1, "Cetelem"), 3)) == "bad_date"
-    assert _code(cashback_row((_DAY, "", 1, 1, "Cetelem"), 3)) == "incomplete"
-    bad_amount = (_DAY, "COMPRA LOJA TESTE", "nope", 1, "Cetelem")
-    bad_cashback = (_DAY, "COMPRA LOJA TESTE", 1, True, "Cetelem")
-    assert _code(cashback_row(bad_amount, 3)) == "bad_amount"
-    assert _code(cashback_row(bad_cashback, 3)) == "bad_amount"
-    assert _code(cashback_row((_DAY, "COMPRA LOJA TESTE", 1, 1, ""), 3)) == "incomplete"
+@pytest.mark.parametrize(
+    ("cells", "code", "column"),
+    [
+        (bank_row("nope"), "bad_date", "Data Movimento"),
+        (bank_row(value="01-01-1999"), "bad_date", "Data Valor"),
+        (bank_row(description=""), "incomplete", "Descritivo"),
+        (bank_row(description=None), "incomplete", "Descritivo"),
+        (bank_row(amount=True), "bad_amount", "Montante"),
+        (bank_row(scope=""), "incomplete", "Tipo Despesa"),
+        (bank_row(category="A" * 81), "incomplete", "Despesas/Receitas"),
+        (bank_row(detail="A" * 81), "incomplete", "Sub Categoria"),
+    ],
+)
+def test_a_bank_row_names_the_first_bad_column(
+    cells: tuple[object, ...], code: str, column: str
+) -> None:
+    """The refusal holds the code and the column, never the cell."""
+    assert _refusal(conta_row, Cells("tbConta", 3, cells, CONTA.titles)) == (code, column)
 
 
-def test_adjustments_stop_at_the_first_bad_cell() -> None:
-    """Adjustment rows report the first bad cell and keep a blank date."""
-    assert _code(adjustment_row(("", 1, None), 3)) == "incomplete"
-    assert _code(adjustment_row(("Ajuste teste", "nope", None), 3)) == "bad_amount"
-    assert _code(adjustment_row(("Ajuste teste", 1, "01-01-1999"), 3)) == "bad_date"
-    assert _booking(adjustment_row(("Ajuste teste", 1, "  "), 3)) is None
+@pytest.mark.parametrize(
+    ("cells", "code", "column"),
+    [
+        (cash_row(booking="nope"), "bad_date", "Data de Movimento"),
+        (cash_row(description=""), "incomplete", "Descritivo"),
+        (cash_row(amount="nope"), "bad_amount", "Montante"),
+        (cash_row(category="A" * 81), "incomplete", "Categoria"),
+        (cash_row(category=None), "incomplete", "Categoria"),
+        (cash_row(scope=""), "incomplete", "Tipo"),
+    ],
+)
+def test_a_withdrawal_row_names_the_first_bad_column(
+    cells: tuple[object, ...], code: str, column: str
+) -> None:
+    """The same holds for a withdrawal row."""
+    row = Cells("tbLevantamento", 3, cells, LEVANTAMENTO.titles)
+    assert _refusal(levantamento_row, row) == (code, column)
 
 
-def test_a_later_bank_cell_is_an_anomaly() -> None:
-    """A bad description or detail is reported after the dates and the amount."""
-    empty = (_DAY, _DAY, "", -1, "Conjunta", "Casa", "Loja")
-    long_detail = (_DAY, _DAY, "COMPRA LOJA TESTE", -1, "Conjunta", "Casa", "A" * 501)
-    number = (_DAY, _DAY, 1.5, -1, "Conjunta", "Casa", None)
-    missing = (_DAY, _DAY, None, -1, "Conjunta", "Casa", "Loja")
-    assert _code(conta_row(empty, 3)) == "incomplete"
-    assert _code(conta_row(long_detail, 3)) == "incomplete"
-    assert _code(conta_row(number, 3)) == "incomplete"
-    assert _code(conta_row(missing, 3)) == "incomplete"
-    assert _code(read_day({}, "conta", 3)) == "bad_date"
+def test_a_card_row_needs_a_category() -> None:
+    """A row without one would be left out, so it is refused and counted."""
+    row = Cells("tbCartão", 3, card_row(category=None), CARTAO.titles)
+    assert _refusal(cartao_row, row) == ("incomplete", "Categoria")
+
+
+def test_a_card_row_may_have_no_settlement() -> None:
+    """A blank settlement date is absent, and a bad one is refused."""
+    assert cartao_row(Cells("tbCartão", 3, card_row(settled="  "), CARTAO.titles)).amount_minor > 0
+    bad = Cells("tbCartão", 3, card_row(settled="nope"), CARTAO.titles)
+    assert _refusal(cartao_row, bad) == ("bad_date", "Movimento Conta")
 
 
 def test_scope_edges_keep_the_first_start_date() -> None:
@@ -91,43 +101,18 @@ def test_scope_edges_keep_the_first_start_date() -> None:
     assert "A" * 501 not in str(book.anomalies)
 
 
-def _settlement(value: object) -> date | None:
-    """Return a card settlement date.
+def _refusal(build: Callable[[Cells], object], cells: Cells) -> tuple[str, str]:
+    """Return the code and column a row is refused with.
 
     Returns:
-        The date, or None.
+        The code and the column.
 
     Raises:
-        AssertionError: The value is an anomaly.
+        AssertionError: The row was accepted.
     """
-    if isinstance(value, LegacySpendRow):
-        return value.settlement_date
-    raise AssertionError("row")
-
-
-def _booking(value: object) -> date | None:
-    """Return an adjustment date.
-
-    Returns:
-        The date, or None.
-
-    Raises:
-        AssertionError: The value is an anomaly.
-    """
-    if isinstance(value, LegacyAdjustment):
-        return value.booking_date
-    raise AssertionError("row")
-
-
-def _code(value: object) -> str:
-    """Return an anomaly code.
-
-    Returns:
-        The code.
-
-    Raises:
-        AssertionError: The value is a row.
-    """
-    if isinstance(value, LegacyAnomaly):
-        return value.code
+    try:
+        build(cells)
+    except Skip as skipped:
+        anomaly: LegacyAnomaly = skipped.anomaly
+        return anomaly.code, anomaly.column
     raise AssertionError("row")
